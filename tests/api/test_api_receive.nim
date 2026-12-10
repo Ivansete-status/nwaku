@@ -202,6 +202,8 @@ proc setupNetwork(
   lockNewGlobalBrokerContext:
     var conf = createApiNodeConf(numShards, mode)
     conf.localStoragePath = root
+    # `Required` needs a mounted Mix; its pool stays empty.
+    conf.mix = Opt.some(messaging.anonymityLevel == Opt.some(AnonymityLevel.Required))
     subscriber = (await LogosDelivery.new(nodeConf(conf, messaging))).expect(
       "Failed to create subscriber"
     )

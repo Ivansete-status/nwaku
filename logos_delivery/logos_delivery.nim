@@ -62,6 +62,7 @@ import tools/confutils/cli_args
 import logos_delivery/waku/node/health_monitor/online_monitor
 import logos_delivery/api/conf/logos_delivery_conf
 export logos_delivery_conf
+import logos_delivery/conf/adaptors/[node_conf_adaptor, messaging_adaptor]
 
 logScope:
   topics = "logosdelivery"
@@ -91,12 +92,15 @@ proc buildLogosDeliveryStack(
     appCallbacks: AppCallbacks,
 ): Future[Result[LogosDelivery, string]] {.async.} =
   ## Mounts each layer iff its config object is given.
+  let messaging = messagingConf.map(toMessagingConf)
+  wakuConf.mixRequired =
+    messaging.isSome() and messaging.get().anonymityLevel == AnonymityLevel.Required
   let waku = (await Waku.new(wakuConf, appCallbacks)).valueOr:
     return err("failed to create Waku: " & error)
 
   let messagingClient =
-    if messagingConf.isSome():
-      MessagingClient.new(messagingConf.get(), waku).valueOr:
+    if messaging.isSome():
+      MessagingClient.new(waku, messaging.get()).valueOr:
         return err("failed to create MessagingClient: " & error)
     else:
       nil

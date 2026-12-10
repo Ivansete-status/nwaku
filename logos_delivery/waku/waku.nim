@@ -233,7 +233,9 @@ proc new*(
     error "Failed setting up node", error = $error
     return err("Failed setting up node: " & $error)
 
-  let healthMonitor = NodeHealthMonitor.new(node, wakuConf.dnsAddrsNameServers)
+  let healthMonitor = NodeHealthMonitor.new(
+    node, wakuConf.dnsAddrsNameServers, mixRequired = wakuConf.mixRequired
+  )
 
   node.setupAppCallbacks(wakuConf, appCallbacks, healthMonitor).isOkOr:
     error "Failed setting up app callbacks", error = error
