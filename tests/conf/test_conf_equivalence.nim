@@ -16,6 +16,8 @@ const TestMixNode =
   "/ip4/203.0.113.9/tcp/30303/p2p/16Uiu2HAmTUbnxLGT9JvV6mu9oPyDjqHK4Phs1VDJNUgESgNSkuby:c288a425a6209c74ec07e2e8b6816e9b6995d1cd59b1ab482317c3dfb3ba200f"
 const TestKadNode =
   "/ip4/203.0.113.10/tcp/30304/p2p/16Uiu2HAmTUbnxLGT9JvV6mu9oPyDjqHK4Phs1VDJNUgESgNSkuby"
+const TestEnr =
+  "enr:-QESuEC1p_s3xJzAC_XlOuuNrhVUETmfhbm1wxRGis0f7DlqGSw2FM-p2Vn7gmfkTTnAe8Ys2cgGBN8ufJnvzKQFZqFMBgmlkgnY0iXNlY3AyNTZrMaEDS8-D878DrdbNwcuY-3p1qdDp5MOoCurhdsNPJTXZ3c5g3RjcIJ2X4N1ZHCCd2g"
 const TestStaticNode =
   "/ip4/203.0.113.11/tcp/30303/p2p/16Uiu2HAmTUbnxLGT9JvV6mu9oPyDjqHK4Phs1VDJNUgESgNSkuby"
 
@@ -158,6 +160,38 @@ let flagSets: seq[FlagSet] = @[
       n.maxConnections = 200
       n.peerPersistence = true
       n.logOutput = "stderr",
+  ),
+  (
+    "node settings",
+    proc(n: var WakuNodeConf) =
+      n.natDiscoveryTimeoutMs = 2500
+      n.extMultiAddrs = @["/ip4/198.51.100.8/tcp/60000"]
+      n.extMultiAddrsOnly = true
+      n.peerStoreCapacity = Opt.some(300)
+      n.relayPeerExchange = true
+      n.discv5BootstrapNodes = @[TestEnr]
+      n.discv5TableIpLimit = 20
+      n.discv5BucketIpLimit = 3
+      n.discv5BitsPerHop = 2
+      n.restAdmin = true
+      n.restAllowOrigin = @["https://example.org"]
+      n.restRelayCacheCapacity = 70
+      n.metricsLogging = false,
+  ),
+  (
+    "service settings",
+    proc(n: var WakuNodeConf) =
+      n.store = Opt.some(true)
+      n.storeResume = true
+      n.storeMessageDbMigration = false
+      n.filter = Opt.some(true)
+      n.filterMaxPeersToServe = 20
+      n.filterMaxCriteria = 30,
+  ),
+  (
+    "rln static membership",
+    proc(n: var WakuNodeConf) =
+      n.rlnRelayDynamic = Opt.some(false),
   ),
 ]
 

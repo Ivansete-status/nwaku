@@ -23,12 +23,14 @@ type
     rendezvous*: bool
     kadBootstrapNodes*: seq[string]
       ## Kademlia hosts, on their own port and peer ids, so not entry nodes.
+    discv5BootstrapNodes*: seq[string] ## ENRs, on top of those of the entry nodes.
 
   RlnNetworkConf* = object
     enabled*: Opt[bool] ## Unset: on only when the host registers an RLN plugin.
     validation*: bool = true ## Check the proofs of received messages.
     ethContractAddress*: string
     chainId*: UInt256
+    dynamic*: bool = true ## On-chain membership.
     epochSizeSec*: uint64 = 1
     userMessageLimit*: uint64 = 1
 

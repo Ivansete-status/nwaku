@@ -56,6 +56,7 @@ proc applyNetwork(b: var WakuConfBuilder, k: KernelConf): Result[void, string] =
   for url in enrTreeUrls:
     b.dnsDiscoveryConf.withEnrTreeUrl(url)
   b.discv5Conf.withBootstrapNodes(bootstrapEnrs)
+  b.discv5Conf.withBootstrapNodes(net.discovery.discv5BootstrapNodes)
   b.withStaticNodes(staticNodes)
   b.withPresetStoreNodes(net.storeNodes)
 
@@ -75,6 +76,7 @@ proc applyNetwork(b: var WakuConfBuilder, k: KernelConf): Result[void, string] =
   if net.rln.chainId != 0.u256:
     b.rlnRelayConf.withChainId(net.rln.chainId)
   b.rlnRelayConf.withEpochSizeSec(net.rln.epochSizeSec)
+  b.rlnRelayConf.withDynamic(net.rln.dynamic)
   b.rlnRelayConf.withUserMessageLimit(
     k.node.rln.userMessageLimit.get(net.rln.userMessageLimit)
   )
@@ -94,11 +96,16 @@ proc applyProtocols(b: var WakuConfBuilder, k: KernelConf): Result[void, string]
 
   b.filterServiceConf.withEnabled(p.filter.enabled)
   b.filterServiceConf.withSubscriptionTimeout(p.filter.subscriptionTimeoutSec)
+  b.filterServiceConf.withMaxPeersToServe(p.filter.maxPeersToServe)
+  b.filterServiceConf.withMaxCriteria(p.filter.maxCriteria)
   if p.filter.filterNode != "":
     b.withRemoteFilterNode(p.filter.filterNode)
 
   b.storeServiceConf.withEnabled(p.store.enabled)
   b.withConfiguredStoreNodesOnly(p.store.configuredStoreNodesOnly)
+  b.storeServiceConf.withResume(p.store.resume)
+  if p.store.storeNode != "":
+    b.withRemoteStoreNode(p.store.storeNode)
   b.storeServiceConf.storeSyncConf.withEnabled(p.store.sync.enabled)
   b.storeServiceConf.storeSyncConf.withIntervalSec(p.store.sync.intervalSec)
   b.storeServiceConf.storeSyncConf.withRangeSec(p.store.sync.rangeSec)
@@ -122,10 +129,12 @@ proc applyNode(b: var WakuConfBuilder, k: KernelConf): Result[void, string] =
   let n = k.node
   if n.nodeKey.isSome():
     b.withNodeKey(n.nodeKey.get())
+  b.withAgentString(n.agentString)
 
   let t = n.transport
   b.withP2pListenAddress(t.address)
   b.withP2pTcpPort(t.tcpPort)
+  b.withPortsShift(t.portsShift)
   b.quicConf.withEnabled(t.quic)
   if t.quicPort.isSome():
     b.quicConf.withQuicPort(t.quicPort.get())
@@ -135,7 +144,9 @@ proc applyNode(b: var WakuConfBuilder, k: KernelConf): Result[void, string] =
   b.webSocketConf.withKeyPath(t.websocket.secureKeyPath)
   b.webSocketConf.withCertPath(t.websocket.secureCertPath)
   b.withNatStrategy(?natStrategyString(t))
+  b.withNatDiscoveryTimeoutMs(t.natDiscoveryTimeoutMs)
   b.withExtMultiAddrs(t.extMultiAddrs)
+  b.withExtMultiAddrsOnly(t.extMultiAddrsOnly)
   b.withDns4DomainName(t.dns4DomainName)
   b.withDnsAddrsNameServers(t.dnsNameServers)
   b.withCircuitRelayClient(t.circuitRelayClient)
@@ -147,6 +158,8 @@ proc applyNode(b: var WakuConfBuilder, k: KernelConf): Result[void, string] =
   b.withColocationLimit(pm.colocationLimit)
   b.withRelayShardedPeerManagement(pm.relayShardedPeerManagement)
   b.withPeerPersistence(pm.peerPersistence)
+  if pm.peerStoreCapacity.isSome():
+    b.withPeerStoreCapacity(pm.peerStoreCapacity.get())
 
   if n.subscriptions.shards.len > 0:
     b.withSubscribeShards(n.subscriptions.shards)
@@ -155,6 +168,7 @@ proc applyNode(b: var WakuConfBuilder, k: KernelConf): Result[void, string] =
   b.storeServiceConf.withDbUrl(n.archive.messageDbUrl)
   b.storeServiceConf.withRetentionPolicies(n.archive.messageRetentionPolicy)
   b.storeServiceConf.withDbVacuum(n.archive.messageDbVacuum)
+  b.storeServiceConf.withDbMigration(n.archive.messageDbMigration)
   b.storeServiceConf.withMaxNumDbConnections(n.archive.maxNumDbConnections)
 
   if n.rateLimits.len > 0:
@@ -163,6 +177,9 @@ proc applyNode(b: var WakuConfBuilder, k: KernelConf): Result[void, string] =
   let d = n.discovery
   b.discv5Conf.withUdpPort(d.discv5UdpPort)
   b.discv5Conf.withEnrAutoUpdate(d.discv5EnrAutoUpdate)
+  b.discv5Conf.withTableIpLimit(d.discv5TableIpLimit)
+  b.discv5Conf.withBucketIpLimit(d.discv5BucketIpLimit)
+  b.discv5Conf.withBitsPerHop(d.discv5BitsPerHop)
   if d.kademliaRandomLookupIntervalSec > 0:
     let interval = chronos.seconds(d.kademliaRandomLookupIntervalSec.int64)
     b.kademliaDiscoveryConf.withRandomLookupInterval(interval)
@@ -174,6 +191,7 @@ proc applyNode(b: var WakuConfBuilder, k: KernelConf): Result[void, string] =
   b.withPeerExchange(d.peerExchange)
   if d.peerExchangeNode != "":
     b.withRemotePeerExchangeNode(d.peerExchangeNode)
+  b.withRelayPeerExchange(d.relayPeerExchange)
 
   if n.rln.credPath != "":
     b.rlnRelayConf.withCredPath(n.rln.credPath)
@@ -185,6 +203,19 @@ proc applyNode(b: var WakuConfBuilder, k: KernelConf): Result[void, string] =
     b.rlnRelayConf.withEthClientUrls(n.rln.ethClientUrls)
 
   b.withLocalStoragePath(n.storagePath)
+
+  b.restServerConf.withEnabled(n.rest.enabled)
+  b.restServerConf.withListenAddress(n.rest.address)
+  b.restServerConf.withPort(n.rest.port)
+  b.restServerConf.withRelayCacheCapacity(n.rest.relayCacheCapacity)
+  b.restServerConf.withMessagingCacheCapacity(n.rest.messagingCacheCapacity)
+  b.restServerConf.withAdmin(n.rest.admin)
+  b.restServerConf.withAllowOrigin(n.rest.allowOrigin)
+
+  b.metricsServerConf.withEnabled(n.metrics.enabled)
+  b.metricsServerConf.withHttpAddress(n.metrics.address)
+  b.metricsServerConf.withHttpPort(n.metrics.port)
+  b.metricsServerConf.withLogging(n.metrics.logging)
   b.withLogLevel(n.log.level)
   b.withLogFormat(n.log.format)
   b.withLogOutput(n.log.output)

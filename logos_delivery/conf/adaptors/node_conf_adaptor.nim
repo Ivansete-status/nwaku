@@ -6,7 +6,7 @@
 
 import std/[sequtils, strutils], results, stint
 import
-  logos_delivery/waku/factory/[waku_conf, conf_builder/conf_builder],
+  logos_delivery/waku/factory/waku_conf,
   logos_delivery/waku/common/utils/parse_size_units,
   tools/confutils/cli_args,
   ../kernel,
@@ -53,6 +53,7 @@ proc toRlnNetworkConf(
         rln.enabled = Opt.some(n.rlnRelay.get(true))
         rln.ethContractAddress = p.rlnRelayEthContractAddress
         rln.chainId = p.rlnRelayChainId
+        rln.dynamic = p.rlnRelayDynamic
         rln.epochSizeSec = p.rlnEpochSizeSec
         rln.userMessageLimit = p.rlnRelayUserMessageLimit
       ?rejectPresetRlnOverrides(n, p, rln.enabled)
@@ -62,6 +63,8 @@ proc toRlnNetworkConf(
     rln.chainId = n.rlnRelayChainId.u256
   if n.rlnEpochSizeSec.isSome():
     rln.epochSizeSec = n.rlnEpochSizeSec.get()
+  if n.rlnRelayDynamic.isSome():
+    rln.dynamic = n.rlnRelayDynamic.get()
   if n.rlnDisableValidation.isSome():
     rln.validation = not n.rlnDisableValidation.get()
   return ok(rln)
@@ -132,6 +135,7 @@ proc toNetworkConf(
     kademlia: kademlia,
     rendezvous: n.rendezvous.get(presetRendezvous.get(relay and not kademlia)),
     kadBootstrapNodes: kadBootstrapNodes,
+    discv5BootstrapNodes: n.discv5BootstrapNodes & net.discovery.discv5BootstrapNodes,
   )
 
   net.rln = ?n.toRlnNetworkConf(preset)
@@ -158,6 +162,8 @@ func toProtocolsConf(n: WakuNodeConf): ProtocolsConf =
     filter: FilterConf(
       enabled: n.filter.get(false),
       subscriptionTimeoutSec: n.filterSubscriptionTimeout,
+      maxPeersToServe: n.filterMaxPeersToServe,
+      maxCriteria: n.filterMaxCriteria,
       filterNode: n.filternode,
     ),
     store: StoreConf(
@@ -169,6 +175,8 @@ func toProtocolsConf(n: WakuNodeConf): ProtocolsConf =
         rangeSec: n.storeSyncRange,
         relayJitterSec: n.storeSyncRelayJitter,
       ),
+      resume: n.storeResume,
+      storeNode: n.storenode,
     ),
     mix: kernel.MixConf(
       enabled: n.mix.get(false),
@@ -192,6 +200,7 @@ proc toTransportConf(n: WakuNodeConf): Result[TransportConf, string] =
     TransportConf(
       address: n.listenAddress,
       tcpPort: n.tcpPort,
+      portsShift: n.portsShift,
       quic: n.quicSupport,
       quicPort: n.quicPort,
       websocket: kernel.WebsocketConf(
@@ -203,7 +212,14 @@ proc toTransportConf(n: WakuNodeConf): Result[TransportConf, string] =
       ),
       nat: nat.kind,
       natExtIp: natExtIp,
+      natDiscoveryTimeoutMs:
+        if n.natDiscoveryTimeoutMs != 0:
+          n.natDiscoveryTimeoutMs
+        else:
+          DefaultNatDiscoveryTimeoutMs,
+        # Library code builds `WakuNodeConf` directly, where zero means unset.
       extMultiAddrs: n.extMultiAddrs,
+      extMultiAddrsOnly: n.extMultiAddrsOnly,
       dns4DomainName: n.dns4DomainName,
       dnsNameServers: n.dnsAddrsNameServers,
       circuitRelayClient: n.circuitRelayClient or n.isRelayClient,
@@ -214,6 +230,7 @@ proc toNodeConf(n: WakuNodeConf): Result[NodeConf, string] =
   return ok(
     NodeConf(
       nodeKey: n.nodeKey,
+      agentString: n.agentString,
       transport: ?n.toTransportConf(),
       peerManager: PeerManagerConf(
         maxConnections: n.maxConnections,
@@ -221,23 +238,29 @@ proc toNodeConf(n: WakuNodeConf): Result[NodeConf, string] =
         colocationLimit: n.colocationLimit,
         relayShardedPeerManagement: n.relayShardedPeerManagement,
         peerPersistence: n.peerPersistence,
+        peerStoreCapacity: n.peerStoreCapacity,
       ),
       subscriptions: SubscriptionsConf(shards: n.shards, contentTopics: n.contentTopics),
       archive: ArchiveConf(
         messageDbUrl: n.storeMessageDbUrl,
         messageRetentionPolicy: n.storeMessageRetentionPolicy,
         messageDbVacuum: n.storeMessageDbVacuum,
+        messageDbMigration: n.storeMessageDbMigration,
         maxNumDbConnections: n.storeMaxNumDbConnections,
       ),
       rateLimits: n.rateLimits,
       discovery: DiscoveryNodeConf(
         discv5UdpPort: n.discv5UdpPort,
         discv5EnrAutoUpdate: n.discv5EnrAutoUpdate,
+        discv5TableIpLimit: n.discv5TableIpLimit,
+        discv5BucketIpLimit: n.discv5BucketIpLimit,
+        discv5BitsPerHop: n.discv5BitsPerHop,
         kademliaInPlugin: n.pluginKadDiscovery.get(false),
         kademliaRandomLookupIntervalSec: n.kadRandomLookupIntervalSec,
         kademliaServiceLookupIntervalSec: n.kadServiceLookupIntervalSec,
         peerExchange: n.peerExchange.get(false),
         peerExchangeNode: n.peerExchangeNode,
+        relayPeerExchange: n.relayPeerExchange,
       ),
       rln: kernel.RlnConf(
         userMessageLimit: n.rlnRelayUserMessageLimit,
@@ -247,6 +270,21 @@ proc toNodeConf(n: WakuNodeConf): Result[NodeConf, string] =
         ethClientUrls: n.ethClientUrls.mapIt(string(it)),
       ),
       storagePath: n.localStoragePath,
+      rest: RestConf(
+        enabled: n.rest,
+        address: n.restAddress,
+        port: n.restPort,
+        relayCacheCapacity: n.restRelayCacheCapacity,
+        messagingCacheCapacity: n.restMessagingCacheCapacity,
+        admin: n.restAdmin,
+        allowOrigin: n.restAllowOrigin,
+      ),
+      metrics: MetricsConf(
+        enabled: n.metricsServer,
+        address: n.metricsServerAddress,
+        port: n.metricsServerPort,
+        logging: n.metricsLogging,
+      ),
       log: LogConf(level: n.logLevel, format: n.logFormat, output: n.logOutput),
     )
   )
@@ -262,50 +300,9 @@ proc toKernelConf*(n: WakuNodeConf): Result[KernelConf, string] =
     )
   )
 
-proc applyUnmodelledFields*(b: var WakuConfBuilder, n: WakuNodeConf) =
-  ## The `WakuNodeConf` fields that `KernelConf` does not model yet, so that the
-  ## node they build does not change.
-  b.withAgentString(n.agentString)
-  b.withPortsShift(n.portsShift)
-  if n.natDiscoveryTimeoutMs != 0:
-    b.withNatDiscoveryTimeoutMs(n.natDiscoveryTimeoutMs)
-  b.withExtMultiAddrsOnly(n.extMultiAddrsOnly)
-  if n.peerStoreCapacity.isSome():
-    b.withPeerStoreCapacity(n.peerStoreCapacity.get())
-  b.withRelayPeerExchange(n.relayPeerExchange)
-  if n.storenode != "":
-    b.withRemoteStoreNode(n.storenode)
-  if n.rlnRelayDynamic.isSome():
-    b.rlnRelayConf.withDynamic(n.rlnRelayDynamic.get())
-
-  b.storeServiceConf.withDbMigration(n.storeMessageDbMigration)
-  b.storeServiceConf.withResume(n.storeResume)
-  b.filterServiceConf.withMaxPeersToServe(n.filterMaxPeersToServe)
-  b.filterServiceConf.withMaxCriteria(n.filterMaxCriteria)
-
-  b.discv5Conf.withBootstrapNodes(n.discv5BootstrapNodes)
-  b.discv5Conf.withTableIpLimit(n.discv5TableIpLimit)
-  b.discv5Conf.withBucketIpLimit(n.discv5BucketIpLimit)
-  b.discv5Conf.withBitsPerHop(n.discv5BitsPerHop)
-
-  b.restServerConf.withEnabled(n.rest)
-  b.restServerConf.withListenAddress(n.restAddress)
-  b.restServerConf.withPort(n.restPort)
-  b.restServerConf.withRelayCacheCapacity(n.restRelayCacheCapacity)
-  b.restServerConf.withMessagingCacheCapacity(n.restMessagingCacheCapacity)
-  b.restServerConf.withAdmin(n.restAdmin)
-  b.restServerConf.withAllowOrigin(n.restAllowOrigin)
-
-  b.metricsServerConf.withEnabled(n.metricsServer)
-  b.metricsServerConf.withHttpAddress(n.metricsServerAddress)
-  b.metricsServerConf.withHttpPort(n.metricsServerPort)
-  b.metricsServerConf.withLogging(n.metricsLogging)
-
 proc toWakuConfViaKernelConf*(n: WakuNodeConf): Result[WakuConf, string] =
   ## `toWakuConf` through `KernelConf`.
-  var b = ?(?n.toKernelConf()).toWakuConfBuilder()
-  b.applyUnmodelledFields(n)
-  let conf = ?b.build()
+  let conf = ?(?n.toKernelConf()).toWakuConf()
   logConfigWarnings(n, conf)
   return ok(conf)
 
