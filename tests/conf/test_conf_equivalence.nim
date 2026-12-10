@@ -1,7 +1,10 @@
 {.used.}
 
-## A `WakuNodeConf` gives the same `WakuConf` on the old path, `toWakuConf`,
-## and through `KernelConf`, for each preset, mode and set of flags.
+## A `WakuNodeConf` gives the same `WakuConf` as it did before `KernelConf`,
+## for each preset, mode and set of flags. `waku_conf_golden.txt` holds a hash
+## of each `WakuConf` that `WakuConfBuilder` built, taken before its removal.
+## A change meant to alter a `WakuConf` rewrites the file: run this test with
+## `-d:writeGolden` and keep the printed `GOLDEN|` lines.
 
 import
   std/[net, options, sequtils, strutils, tables, typetraits],
@@ -202,43 +205,6 @@ let flagSets: seq[FlagSet] = @[
   ),
 ]
 
-proc sameKademlia(a, b: Opt[KademliaDiscoveryConf]): bool =
-  if a.isSome() != b.isSome():
-    return false
-  if a.isNone():
-    return true
-  let (x, y) = (a.get(), b.get())
-  return
-    x.clusterId == y.clusterId and $x.bootstrapNodes == $y.bootstrapNodes and
-    x.randomLookupInterval == y.randomLookupInterval and
-    x.serviceLookupInterval == y.serviceLookupInterval and x.clientMode == y.clientMode and
-    x.xprPublishing == y.xprPublishing
-
-proc sameMix(a, b: Opt[MixConf]): bool =
-  if a.isSome() != b.isSome():
-    return false
-  return a.isNone() or a.get()[] == b.get()[]
-
-proc diff(a, b: WakuConf): seq[string] =
-  var diffs: seq[string]
-  for name, x, y in fieldPairs(a[], b[]):
-    when name == "kademliaDiscoveryConf":
-      if not sameKademlia(x, y):
-        diffs.add(name)
-    elif name == "mixConf":
-      if not sameMix(x, y):
-        diffs.add(name)
-    elif x is distinct:
-      if distinctBase(x) != distinctBase(y):
-        diffs.add(name)
-    elif compiles(x == y):
-      if x != y:
-        diffs.add(name & ": " & $x & " != " & $y)
-    else:
-      if $x != $y:
-        diffs.add(name & ": " & $x & " != " & $y)
-  return diffs
-
 proc canon[T](x: T): string =
   ## `x` as text built from its fields, so that no `$` overload in scope (each
   ## test aggregate imports others) changes the fingerprint.
@@ -327,7 +293,7 @@ proc baseConf(preset: string, mode: LogosDeliveryMode, key: PrivateKey): WakuNod
   n.nodeKey = Opt.some(key)
   return n
 
-suite "Config equivalence: WakuNodeConf to WakuConf, old and new path":
+suite "Config equivalence: WakuNodeConf to WakuConf":
   let key = PrivateKey(
     scheme: Secp256k1, skkey: SkPrivateKey.init(repeat("11", 32)).expect("a valid key")
   )
@@ -340,17 +306,7 @@ suite "Config equivalence: WakuNodeConf to WakuConf, old and new path":
           var n = baseConf(preset, mode, key)
           flags.apply(n)
           let name = preset & " " & $mode & " " & flags.name
-          let oldConf = n.toWakuConf()
-          let newConf = n.toWakuConfViaKernelConf()
+          let conf = n.toWakuConf()
           when defined(writeGolden):
-            echo "GOLDEN|", name, "|", fingerprint(oldConf)
-          check golden.getOrDefault(name) == fingerprint(newConf)
-          check oldConf.isOk() == newConf.isOk()
-          if oldConf.isOk() and newConf.isOk():
-            let diffs = diff(oldConf.get(), newConf.get())
-            if diffs.len > 0:
-              echo diffs.join("\n")
-            check diffs.len == 0
-          elif oldConf.isOk() != newConf.isOk():
-            echo "old: ", (if oldConf.isErr(): oldConf.error else: "ok")
-            echo "new: ", (if newConf.isErr(): newConf.error else: "ok")
+            echo "GOLDEN|", name, "|", fingerprint(conf)
+          check golden.getOrDefault(name) == fingerprint(conf)
