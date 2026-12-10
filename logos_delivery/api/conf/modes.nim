@@ -99,6 +99,7 @@ type AnonymityLevel* {.pure.} = enum
     ## A message that does not fit in one Mix message fails at once.
 
 const DefaultAnonymityLevel* = AnonymityLevel.None
+const DefaultP2pReliability* = true
   ## The level of a node with the Messaging API that sets none and whose network
   ## preset runs no Mix, in both modes. A level above `None` mounts Mix.
 
