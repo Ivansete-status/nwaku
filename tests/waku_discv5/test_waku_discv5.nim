@@ -19,8 +19,8 @@ import
     net/auto_port,
     net/net_config,
     waku_enr/capabilities,
-    factory/conf_builder/conf_builder,
     factory/internal_config,
+    factory/kernel_resolve,
     waku,
     waku_node,
     node/enr_addresses,
@@ -29,6 +29,7 @@ import
   ../testlib/[wakucore, testasync, futures, wakunode, testutils],
   ../waku_enr/utils,
   ./utils as discv5_utils
+import logos_delivery/conf/kernel_conf
 
 suite "Waku Discovery v5":
   const validEnr =
@@ -428,15 +429,14 @@ suite "Waku Discovery v5":
       # in case writing the next sequence number takes more space.
       # Use enough addresses that the record would be 293–300 bytes under
       # the wire limit alone. That makes startup exercise the 292-byte cap.
-      var builder = defaultTestWakuConfBuilder()
-      builder.withP2pListenAddress(parseIpAddress("127.0.0.1"))
-      builder.withExtMultiAddrsOnly(true)
-      builder.withExtMultiAddrs(
+      var kernelConf = defaultTestKernelConf()
+      kernelConf.nodeConf.transport.address = parseIpAddress("127.0.0.1")
+      kernelConf.nodeConf.transport.extMultiAddrsOnly = true
+      kernelConf.nodeConf.transport.extMultiAddrs =
         (60000 ..< 60020).toSeq().mapIt("/ip4/127.0.0.1/tcp/" & $it)
-      )
 
-      builder.discv5Conf.withEnabled(true)
-      let conf = builder.build().expect("discv5 config")
+      kernelConf.networkConf.discovery.discv5 = true
+      let conf = kernelConf
       let withDiscovery = (await Waku.new(conf)).expect("node construction")
 
       # Part 1. Start Waku and verify that the published ENR fits within
@@ -463,40 +463,44 @@ suite "Waku Discovery v5":
         ),
         enrPort: Opt.some(Port(endpoint.tcp.get())),
         enrMultiaddrs: withDiscovery.node.enrAddresses(),
-        wakuFlags: Opt.some(conf.wakuFlags),
+        wakuFlags: Opt.some(conf.wakuFlags()),
       )
-      let uncappedSeed = enrConfiguration(conf, uncappedConfig, record.seqNum).expect(
-          "uncapped ENR fixture"
+      let relayShards = RelayShards(
+        clusterId: conf.networkConf.clusterId, shardIds: conf.subscribeShards().get()
+      )
+      let uncappedSeed = enrConfiguration(
+          withDiscovery.nodeKey, relayShards, uncappedConfig, record.seqNum
         )
+        .expect("uncapped ENR fixture")
 
       check uncappedSeed.raw.len in (Discv5SeedMaxSize + 1) .. MaxEnrSize
 
     asyncTest "Start waku and check discv5 discovered peers":
       let myRng = libp2p_keys.newRng()
-      var confBuilder = defaultTestWakuConfBuilder()
+      var kernelConf = defaultTestKernelConf()
 
       ## A wildcard bind host is not in the ENR, so there would be nothing
       ## to bootstrap from.
-      confBuilder.withP2pListenAddress(parseIpAddress("127.0.0.1"))
-      confBuilder.withNodeKey(libp2p_keys.PrivateKey.random(Secp256k1, myRng)[])
-      confBuilder.discv5Conf.withEnabled(true)
-      confBuilder.discv5Conf.withUdpPort(Port(0))
-      let conf = confBuilder.build().valueOr:
-        raiseAssert error
+      kernelConf.nodeConf.transport.address = parseIpAddress("127.0.0.1")
+      kernelConf.nodeConf.nodeKey =
+        Opt.some(libp2p_keys.PrivateKey.random(Secp256k1, myRng)[])
+      kernelConf.networkConf.discovery.discv5 = true
+      kernelConf.nodeConf.discovery.discv5UdpPort = Port(0)
+      let conf = kernelConf
 
       let waku0 = (await Waku.new(conf)).valueOr:
         raiseAssert error
       (await waku0.start()).isOkOr:
         raiseAssert error
 
-      confBuilder.withNodeKey(crypto.PrivateKey.random(Secp256k1, myRng)[])
-      confBuilder.discv5Conf.withBootstrapNodes(@[waku0.node.enr.toURI()])
-      confBuilder.discv5Conf.withEnabled(true)
-      confBuilder.discv5Conf.withUdpPort(Port(0))
-      confBuilder.withP2pTcpPort(Port(0))
+      kernelConf.nodeConf.nodeKey =
+        Opt.some(crypto.PrivateKey.random(Secp256k1, myRng)[])
+      kernelConf.networkConf.discovery.discv5BootstrapNodes = @[waku0.node.enr.toURI()]
+      kernelConf.networkConf.discovery.discv5 = true
+      kernelConf.nodeConf.discovery.discv5UdpPort = Port(0)
+      kernelConf.nodeConf.transport.tcpPort = Port(0)
 
-      let conf1 = confBuilder.build().valueOr:
-        raiseAssert error
+      let conf1 = kernelConf
 
       let waku1 = (await Waku.new(conf1)).valueOr:
         raiseAssert error
@@ -504,15 +508,15 @@ suite "Waku Discovery v5":
         raiseAssert error
 
       await waku1.node.mountPeerExchange()
-      await waku1.node.mountRendezvous(conf.clusterId)
+      await waku1.node.mountRendezvous(conf.networkConf.clusterId)
 
-      confBuilder.discv5Conf.withBootstrapNodes(@[waku1.node.enr.toURI()])
-      confBuilder.withP2pTcpPort(Port(0))
-      confBuilder.discv5Conf.withUdpPort(Port(0))
-      confBuilder.withNodeKey(crypto.PrivateKey.random(Secp256k1, myRng)[])
+      kernelConf.networkConf.discovery.discv5BootstrapNodes = @[waku1.node.enr.toURI()]
+      kernelConf.nodeConf.transport.tcpPort = Port(0)
+      kernelConf.nodeConf.discovery.discv5UdpPort = Port(0)
+      kernelConf.nodeConf.nodeKey =
+        Opt.some(crypto.PrivateKey.random(Secp256k1, myRng)[])
 
-      let conf2 = confBuilder.build().valueOr:
-        raiseAssert error
+      let conf2 = kernelConf
 
       let waku2 = (await Waku.new(conf2)).valueOr:
         raiseAssert error
@@ -541,12 +545,11 @@ suite "Waku Discovery v5":
       assert r.isSome(), "could not retrieve peer mounting RendezVousCodec"
 
     asyncTest "Discv5 bootstrap nodes should be added to the peer store":
-      var confBuilder = defaultTestWakuConfBuilder()
-      confBuilder.discv5Conf.withEnabled(true)
-      confBuilder.discv5Conf.withUdpPort(9003.Port)
-      confBuilder.discv5Conf.withBootstrapNodes(@[validEnr])
-      let conf = confBuilder.build().valueOr:
-        raiseAssert error
+      var kernelConf = defaultTestKernelConf()
+      kernelConf.networkConf.discovery.discv5 = true
+      kernelConf.nodeConf.discovery.discv5UdpPort = 9003.Port
+      kernelConf.networkConf.discovery.discv5BootstrapNodes = @[validEnr]
+      let conf = kernelConf
 
       let waku = (await Waku.new(conf)).valueOr:
         raiseAssert error
@@ -554,11 +557,11 @@ suite "Waku Discovery v5":
       discard setupDiscoveryV5(
         waku.node.enr,
         waku.node.peerManager,
-        waku.conf.discv5Conf.get(),
+        waku.conf.discv5Conf().get().get(),
         waku.dynamicBootstrapNodes,
         waku.rng,
-        waku.conf.nodeKey,
-        waku.conf.endpointConf.p2pListenAddress,
+        waku.nodeKey,
+        waku.conf.nodeConf.transport.address,
       ).valueOr:
         raiseAssert "failed setup discv5 in test: " & $error
 
@@ -568,15 +571,14 @@ suite "Waku Discovery v5":
         )
 
     asyncTest "Invalid discv5 bootstrap node ENRs are ignored":
-      var confBuilder = defaultTestWakuConfBuilder()
-      confBuilder.discv5Conf.withEnabled(true)
-      confBuilder.discv5Conf.withUdpPort(9004.Port)
+      var kernelConf = defaultTestKernelConf()
+      kernelConf.networkConf.discovery.discv5 = true
+      kernelConf.nodeConf.discovery.discv5UdpPort = 9004.Port
 
       let invalidEnr = "invalid-enr"
 
-      confBuilder.discv5Conf.withBootstrapNodes(@[invalidEnr])
-      let conf = confBuilder.build().valueOr:
-        raiseAssert error
+      kernelConf.networkConf.discovery.discv5BootstrapNodes = @[invalidEnr]
+      let conf = kernelConf
 
       let waku = (await Waku.new(conf)).valueOr:
         raiseAssert error
@@ -584,11 +586,11 @@ suite "Waku Discovery v5":
       discard setupDiscoveryV5(
         waku.node.enr,
         waku.node.peerManager,
-        conf.discv5Conf.get(),
+        conf.discv5Conf().get().get(),
         waku.dynamicBootstrapNodes,
         waku.rng,
-        waku.conf.nodeKey,
-        waku.conf.endpointConf.p2pListenAddress,
+        waku.nodeKey,
+        waku.conf.nodeConf.transport.address,
       ).valueOr:
         raiseAssert "failed setup discv5 in test: " & $error
 

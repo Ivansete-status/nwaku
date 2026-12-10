@@ -10,24 +10,22 @@ import
 import
   logos_delivery/waku/discovery/self_advertisement,
   logos_delivery/waku/discovery/peer_discovery_interface,
-  logos_delivery/waku/factory/waku_conf,
   logos_delivery/waku/waku_enr/capabilities,
   logos_delivery/waku/discovery/delivery_advert,
   logos_delivery/waku/discovery/peer_discovery_conversion,
   logos_delivery/waku/node/peer_manager,
-  logos_delivery/waku/waku_core
-import tools/confutils/cli_args
+  logos_delivery/waku/waku_core,
+  logos_delivery/waku/factory/waku_conf
 import ../testlib/[fake_discovery, wakucore]
 
-proc confWith(flags: CapabilitiesBitfield): WakuConf =
-  var conf = defaultKernelConf().valueOr:
-    raiseAssert error
-  conf.clusterId = Opt.some(16'u16)
-  var wakuConf = conf.toWakuConf().valueOr:
-    raiseAssert error
-  wakuConf.wakuFlags = flags
-  wakuConf.subscribeShards = @[0'u16, 3'u16]
-  wakuConf
+type AdvertConf = object ## What the advertisement reads of a node's config.
+  clusterId: uint16
+  flags: CapabilitiesBitfield
+
+const TestClusterId = 16'u16
+
+proc confWith(flags: CapabilitiesBitfield): AdvertConf =
+  AdvertConf(clusterId: TestClusterId, flags: flags)
 
 const CoreFlags =
   CapabilitiesBitfield.init(relay = true, store = true, lightpush = true)
@@ -43,17 +41,18 @@ proc mixKeyBytes(): seq[byte] =
 proc mixKey(): Opt[Curve25519Key] =
   Opt.some(intoCurve25519Key(mixKeyBytes()))
 
-proc withMix(conf: WakuConf): WakuConf =
-  ## The node mounts mix. The builder sets the Mix flag whenever it does.
-  conf.mixConf = Opt.some(MixConf())
-  conf.wakuFlags = CapabilitiesBitfield(
-    byte(conf.wakuFlags) or byte(CapabilitiesBitfield.init(mix = true))
+proc withMix(conf: AdvertConf): AdvertConf =
+  ## The node mounts mix: the kernel sets the Mix flag whenever it does.
+  AdvertConf(
+    clusterId: conf.clusterId,
+    flags: CapabilitiesBitfield(
+      byte(conf.flags) or byte(CapabilitiesBitfield.init(mix = true))
+    ),
   )
-  conf
 
 proc advertiseSelf(
     discoveries: seq[IPeerDiscovery],
-    conf: WakuConf,
+    conf: AdvertConf,
     shards: seq[uint16],
     mixKey = Opt.none(Curve25519Key),
 ) {.async.} =
@@ -61,8 +60,8 @@ proc advertiseSelf(
   ## it together: the delivery part when it serves something, and the mix part
   ## while it has a mix key to advertise.
   var parts: seq[GetSelfAdvert]
-  if conf.wakuFlags.isServiceNode():
-    parts.add(deliveryAdvertPart(conf, shards))
+  if conf.flags.isServiceNode():
+    parts.add(deliveryAdvertPart(conf.clusterId, conf.flags, shards))
   if mixKey.isSome():
     parts.add(mixAdvertPart(mixKey.get()))
   await advertiseSelf(discoveries, assembleAdvert(parts).expect("a record"))
@@ -146,7 +145,7 @@ suite "Self advertisement":
       kad.advertisedCaps().supportsCapability(Capabilities.Relay)
 
   test "a record takes one delivery part":
-    let part = deliveryAdvertPart(confWith(CoreFlags), TestShards)
+    let part = deliveryAdvertPart(TestClusterId, CoreFlags, TestShards)
     check:
       assembleAdvert([part, part]).isErr()
       ## Without a delivery part the node advertises nothing.
@@ -158,11 +157,12 @@ suite "Self advertisement":
     let other =
       GetSelfAdvert(service: DiscoveredService(id: "/other/1.0.0", data: @[7'u8]))
     let advert = assembleAdvert(
-        [other, deliveryAdvertPart(confWith(CoreFlags), TestShards)]
+        [other, deliveryAdvertPart(TestClusterId, CoreFlags, TestShards)]
       )
       .expect("a record")
     check:
-      advert.data == Opt.some(selfAdvertisementData(confWith(CoreFlags), TestShards))
+      advert.data ==
+        Opt.some(selfAdvertisementData(TestClusterId, CoreFlags, TestShards))
       advert.extraServices == @[other.service]
 
   asyncTest "a relay node without mix lists the delivery service alone":
@@ -198,7 +198,7 @@ suite "Self advertisement":
 
   test "the payload carries version, cluster, capabilities and shards":
     let raw = cast[seq[byte]](base64.decode(
-      cast[string](selfAdvertisementData(confWith(CoreFlags), TestShards))
+      cast[string](selfAdvertisementData(TestClusterId, CoreFlags, TestShards))
     ))
     check:
       raw.len == 5 # 4-byte header + one bitmap byte covering shards 0 and 3
@@ -217,7 +217,7 @@ suite "Self advertisement":
     var manyShards: seq[uint16]
     for i in 0'u16 ..< 200'u16:
       manyShards.add(i)
-    check selfAdvertisementData(confWith(CoreFlags), manyShards).len <= MaxAdvertLen
+    check selfAdvertisementData(TestClusterId, CoreFlags, manyShards).len <= MaxAdvertLen
 
   test "the payload is valid UTF-8, so it survives a JSON transport":
     ## The plugin-hosted path marshals `data` as a JSON string on its way to the
@@ -227,15 +227,15 @@ suite "Self advertisement":
     for i in 0'u16 ..< 160'u16:
       manyShards.add(i)
     for data in [
-      selfAdvertisementData(confWith(CoreFlags), TestShards),
-      selfAdvertisementData(confWith(EdgeFlags), @[]),
-      selfAdvertisementData(confWith(CoreFlags), manyShards),
+      selfAdvertisementData(TestClusterId, CoreFlags, TestShards),
+      selfAdvertisementData(TestClusterId, EdgeFlags, @[]),
+      selfAdvertisementData(TestClusterId, CoreFlags, manyShards),
     ]:
       check data.allIt(it >= 0x20'u8 and it < 0x7f'u8)
 
   test "a shard index beyond the bitmap is dropped, not aliased":
     let raw = cast[seq[byte]](base64.decode(
-      cast[string](selfAdvertisementData(confWith(CoreFlags), @[0'u16, 9999'u16]))
+      cast[string](selfAdvertisementData(TestClusterId, CoreFlags, @[0'u16, 9999'u16]))
     ))
     check:
       raw.len == 5
@@ -247,21 +247,22 @@ suite "Delivery record into the peer store":
     shardTopic = Opt.some(PubsubTopic("/waku/2/rs/16/3"))
 
   proc discovered(
-      conf: WakuConf, shards = TestShards, peerId = $newTestSwitch().peerInfo.peerId
+      conf: AdvertConf, shards = TestShards, peerId = $newTestSwitch().peerInfo.peerId
   ): DiscoveredPeer =
     DiscoveredPeer(
       peerId: peerId,
       addrs: @["/ip4/10.0.0.1/tcp/60000"],
       services: @[
         DiscoveredService(
-          id: LogosDeliveryServiceId, data: selfAdvertisementData(conf, shards)
+          id: LogosDeliveryServiceId,
+          data: selfAdvertisementData(conf.clusterId, conf.flags, shards),
         )
       ],
     )
 
   test "the payload gives back its cluster and shards":
     check:
-      advertisedShards(selfAdvertisementData(confWith(serving), TestShards)).expect(
+      advertisedShards(selfAdvertisementData(TestClusterId, serving, TestShards)).expect(
         "a delivery payload"
       ) == (16'u16, TestShards)
       advertisedShards(cast[seq[byte]](base64.encode("\x09abc"))).isErr()

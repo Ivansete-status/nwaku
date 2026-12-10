@@ -28,7 +28,7 @@ import
   logos_delivery/waku/waku_core,
   logos_delivery/api/types,
   logos_delivery/api/events/messaging_client_events,
-  logos_delivery/waku/factory/waku_conf,
+  logos_delivery/waku/factory/kernel_resolve,
   logos_delivery/messaging/rate_limit_manager/rate_limit_manager,
   logos_delivery/messaging/messaging_metrics,
   logos_delivery/messaging/delivery_service/send_service/[
@@ -37,6 +37,7 @@ import
   ]
 import
   ../testlib/[mix_peers, futures, testasync, wakucore, wakunodeconf, fake_tcp_server]
+import logos_delivery/conf/adaptors/node_conf_adaptor
 
 ## Tests for the anonymity levels of the send path. The first suite mounts no
 ## mix, so the level decides at once; the second mounts mix and fills the pool
@@ -91,8 +92,8 @@ func rlnRejectedError(): ErrorStatus =
     localErrorCode: PublishLocalErrorCode.RlnRejectedLocally,
   )
 
-proc testConf(): WakuConf =
-  defaultTestWakuNodeConf().toWakuConf().valueOr:
+proc testConf(): KernelConf =
+  defaultTestWakuNodeConf().toValidKernelConf().valueOr:
     raiseAssert error
 
 proc buildTask(
@@ -1511,7 +1512,7 @@ suite "Mix send path - exit peer selection":
     var nodeConf = defaultTestWakuNodeConf()
     nodeConf.mix = Opt.some(true)
     nodeConf.mixAllowAllAddresses = allowAllAddresses
-    let conf = nodeConf.toWakuConf().valueOr:
+    let conf = nodeConf.toValidKernelConf().valueOr:
       raiseAssert error
     return (await Waku.new(conf)).expect("Waku.new")
 

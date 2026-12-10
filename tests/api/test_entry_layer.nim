@@ -28,6 +28,7 @@ import
   rest/kernel_api/relay/client as relay_rest_client,
   rest/kernel_api/store/client as store_rest_client
 import tools/confutils/cli_args
+from logos_delivery/waku/factory/kernel_resolve import subscribeShards
 import
   tests/testlib/
     [rest_requests, rest_service, testasync, wakucore, wakunode, wakunodeconf]
@@ -188,7 +189,8 @@ suite "LogosDelivery - entry layer selection":
 
     # The node keeps the relay handler of the first mount for each shard.
     let shard = $RelayShard(
-      clusterId: node.waku.conf.clusterId, shardId: node.waku.conf.subscribeShards[0]
+      clusterId: node.waku.conf.networkConf.clusterId,
+      shardId: node.waku.conf.subscribeShards().get()[0],
     )
     let message = fakeWakuMessage(payload = "after-restart")
     check node.waku.node.legacyAppHandlers.hasKey(shard)
@@ -768,9 +770,7 @@ suite "LogosDelivery - configured shards":
       (await node.stop()).isOkOr:
         raiseAssert "stop failed: " & error
 
-    discard reconcileEnrAddrs(
-      node.waku.node, node.waku.conf.nodeKey, node.waku.wakuDiscv5
-    ).valueOr:
+    discard reconcileEnrAddrs(node.waku.node, node.waku.nodeKey, node.waku.wakuDiscv5).valueOr:
       raiseAssert "reconcile failed: " & error
 
     check:

@@ -9,7 +9,7 @@ import
   ./[send_processor, relay_processor, lightpush_processor, mix_processor, delivery_task],
   logos_delivery/waku/[waku_core, waku_store/common],
   logos_delivery/waku/waku,
-  logos_delivery/waku/api/[store, publish],
+  logos_delivery/waku/api/[store, publish, capabilities],
   logos_delivery/messaging/rate_limit_manager/rate_limit_manager
 import logos_delivery/api/events/[kernel_events, messaging_client_events]
 import logos_delivery/api/conf/modes
@@ -114,8 +114,9 @@ proc setupSendProcessorChain*(
     waku: Waku, anonymityLevel: AnonymityLevel
 ): Result[BaseSendProcessor, string] =
   let brokerCtx = waku.brokerCtx
-  let isRelayAvail = waku.hasRelay()
-  let isLightPushAvail = waku.hasLightpush()
+  let capabilities = waku.capabilities()
+  let isRelayAvail = capabilities.relay
+  let isLightPushAvail = capabilities.lightpushClient
 
   var processors = newSeq[BaseSendProcessor]()
 
@@ -170,7 +171,7 @@ proc new*(
   if maxSendsInFlight <= 0:
     return err("maxSendsInFlight must be positive")
 
-  let checkStoreForMessages = preferP2PReliability and waku.isStoreMounted()
+  let checkStoreForMessages = preferP2PReliability and waku.capabilities().storeClient
 
   let sendService = SendService(
     brokerCtx: waku.brokerCtx,
@@ -643,7 +644,7 @@ proc checkSize(self: SendService, task: DeliveryTask): Result[void, SendError] =
       )
     )
   let size = sized.encode().len
-  let limit = int(self.waku.conf.maxMessageSizeBytes)
+  let limit = int(self.waku.conf.networkConf.maxMessageSizeBytes)
   if limit > 0 and size > limit:
     return err(
       refuse(

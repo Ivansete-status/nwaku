@@ -3,7 +3,9 @@
 import std/[sequtils, strutils, typedthreads]
 import results, stint, testutils/unittests
 import
-  logos_delivery/waku/factory/[preset_registry, waku_conf], tools/confutils/cli_args
+  logos_delivery/waku/factory/[preset_registry, kernel_resolve],
+  tools/confutils/cli_args
+import logos_delivery/conf/adaptors/node_conf_adaptor
 
 const
   LocalEntryNode =
@@ -64,17 +66,16 @@ suite "Preset registry - registered presets":
     conf.preset = "test.local-conf"
 
     ## When
-    let wakuConf = conf.toWakuConf().valueOr:
+    let kernelConf = conf.toValidKernelConf().valueOr:
       raiseAssert error
 
     ## Then
-    require wakuConf.validate().isOk()
     check:
-      wakuConf.clusterId == 16
-      toSeq(wakuConf.shardingConf.shards) == @[32'u16]
-      wakuConf.staticNodes == @[LocalEntryNode]
-      wakuConf.dnsDiscoveryConf.isNone()
-      wakuConf.presetStoreNodes == @[LocalStoreNode]
+      kernelConf.networkConf.clusterId == 16
+      toSeq(kernelConf.shardingConf().shards) == @[32'u16]
+      kernelConf.staticNodes().get() == @[LocalEntryNode]
+      kernelConf.dnsDiscoveryConf().get().isNone()
+      kernelConf.networkConf.storeNodes == @[LocalStoreNode]
 
   test "registering a name again replaces the preset":
     require registerPreset("test.replaced", LocalPreset).isOk()

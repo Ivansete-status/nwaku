@@ -9,11 +9,12 @@ import
   logos_delivery/waku/node/peer_manager,
   logos_delivery/waku/waku_lightpush/common,
   logos_delivery/waku/api/publish,
-  logos_delivery/waku/factory/waku_conf,
+  logos_delivery/waku/factory/kernel_resolve,
   logos_delivery/api/types,
   logos_delivery/messaging/rate_limit_manager/rate_limit_manager,
   logos_delivery/messaging/delivery_service/send_service/send_service,
   ./[wakucore, wakunode, testasync, wakunodeconf]
+import logos_delivery/conf/adaptors/node_conf_adaptor
 
 type MixSizeNetwork* = object
   nodes*: seq[WakuNode]
@@ -80,11 +81,11 @@ proc stop*(net: MixSizeNetwork, senders: seq[WakuNode]) {.async.} =
   for node in net.nodes:
     await node.stop()
 
-proc senderConf(): WakuConf =
+proc senderConf(): KernelConf =
   ## The configuration of a sender on the cluster of the mix nodes.
   var nodeConf = defaultTestWakuNodeConf()
   nodeConf.clusterId = Opt.some(DefaultClusterId)
-  return nodeConf.toWakuConf().valueOr:
+  return nodeConf.toValidKernelConf().valueOr:
     raiseAssert error
 
 proc startMixSender*(net: MixSizeNetwork): Future[Waku] {.async.} =

@@ -1,20 +1,20 @@
 ## Messaging layer core: the `MessagingClient` type plus its construction and
 ## lifecycle. The public operations (subscribe / unsubscribe / send) live in
 ## `messaging/api.nim`.
-import std/sequtils, results, chronos, chronicles
+import results, chronos, chronicles
 import
   logos_delivery/api/conf/messaging_conf,
   logos_delivery/api/messaging_client_api,
+  logos_delivery/conf/messaging_conf as layer_messaging_conf,
   logos_delivery/waku/waku,
   logos_delivery/waku/waku_core/time,
-  logos_delivery/waku/api/[publish, health],
+  logos_delivery/waku/api/[publish, health, capabilities],
   logos_delivery/waku/node/health_monitor,
-  logos_delivery/waku/factory/conf_builder/waku_conf_builder,
   logos_delivery/waku/persistency/persistency,
   logos_delivery/messaging/delivery_service/[recv_service, send_service],
   logos_delivery/messaging/rate_limit_manager/rate_limit_manager
 
-export messaging_client_api, messaging_conf
+export messaging_client_api, messaging_conf, MessagingConf
 
 type MessagingClient* = ref object
   brokerCtx*: BrokerContext
@@ -65,22 +65,15 @@ proc rlnQuotaProvider(waku: Waku): QuotaProvider =
       return Opt.none(EpochQuota)
     return Opt.some(quota)
 
-proc requireMixReady*(
-    status: ConnectionStatus, protocols: seq[ProtocolHealth]
-): ConnectionStatus {.gcsafe, raises: [].} =
-  ## `Required` has no plain fallback, so without mix nothing can be sent.
-  if protocols.anyIt(it.protocol == $MixProtocol and it.health == HealthStatus.READY):
-    return status
-  return ConnectionStatus.Disconnected
-
-proc new*(
-    T: type MessagingClient, conf: MessagingClientConf, waku: Waku
-): Result[T, string] =
+proc new*(T: type MessagingClient, waku: Waku, conf: MessagingConf): Result[T, string] =
   ## The messaging layer chains onto Waku: it drives the underlying Waku kernel
-  ## for transport while exposing its own send/recv API.
-  let reliability = conf.reliabilityEnabled.get(DefaultP2pReliability)
-  let anonymityLevel = conf.anonymityLevel.get(DefaultAnonymityLevel)
-  let rateLimitConfig = conf.rateLimitConfig()
+  ## for transport while exposing its own send/recv API. A setting that the
+  ## kernel cannot serve is an error.
+  let reliability = conf.reliability
+  let anonymityLevel = conf.anonymityLevel
+  let rateLimitConfig = conf.rateLimit
+  if anonymityLevel == AnonymityLevel.Required and not waku.capabilities().mix:
+    return err("anonymity level Required needs Mix, which is not mounted")
   let rateLimitManager = ?RateLimitManager.new(
     rateLimitConfig,
     rlnQuotaProvider(waku),
@@ -93,8 +86,6 @@ proc new*(
   let backfill = ?BackfillState.init(conf)
   let recvService = RecvService.new(waku, backfill)
 
-  if anonymityLevel == AnonymityLevel.Required:
-    waku.setConnectionStatusAdjuster(requireMixReady)
   # Log the values that the preset, the flags and the defaults give.
   info "Messaging API settings",
     reliability = reliability,

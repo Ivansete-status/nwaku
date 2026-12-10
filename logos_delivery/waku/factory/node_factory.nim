@@ -16,7 +16,7 @@ import
   ./internal_config,
   ../rln/rln_lez/transport,
   ./networks_config,
-  ./waku_conf,
+  ./kernel_resolve,
   ./builder,
   ./validator_signed,
   ../waku_enr/sharding,
@@ -61,7 +61,9 @@ proc setupPeerStorage(): Result[Opt[WakuPeerStorage], string] =
 ## Init waku node instance
 
 proc initNode(
-    conf: WakuConf,
+    conf: KernelConf,
+    nodeKey: crypto.PrivateKey,
+    endpointConf: EndpointConf,
     netConfig: NetConfig,
     rng: crypto.Rng,
     record: enr.Record,
@@ -79,67 +81,51 @@ proc initNode(
     else:
       peerStore.get()
 
+  let ws = conf.nodeConf.transport.websocket
   let (secureKey, secureCert) =
-    if conf.webSocketConf.isSome() and conf.webSocketConf.get().secureConf.isSome():
-      let wssConf = conf.webSocketConf.get().secureConf.get()
-      (Opt.some(wssConf.keyPath), Opt.some(wssConf.certPath))
+    if ws.secure:
+      (Opt.some(ws.secureKeyPath), Opt.some(ws.secureCertPath))
     else:
       (Opt.none(string), Opt.none(string))
 
-  let nameResolver = newNameResolver(conf.dnsAddrsNameServers)
+  let nameResolver = newNameResolver(conf.nodeConf.transport.dnsNameServers)
+  let peerManagerConf = conf.nodeConf.peerManager
 
   # Build waku node instance
   var builder = WakuNodeBuilder.init()
   builder.withRng(rng)
-  builder.withNodeKey(conf.nodeKey)
+  builder.withNodeKey(nodeKey)
   builder.withRecord(record)
   builder.withNetworkConfiguration(netConfig)
-  builder.withPeerStorage(pStorage, capacity = conf.peerStoreCapacity)
+  builder.withPeerStorage(pStorage, capacity = peerManagerConf.peerStoreCapacity)
   builder.withSwitchConfiguration(
-    maxConnections = Opt.some(conf.maxConnections.int),
+    maxConnections = Opt.some(peerManagerConf.maxConnections),
     secureKey = secureKey,
     secureCert = secureCert,
     nameResolver = nameResolver,
-    sendSignedPeerRecord = conf.relayPeerExchange,
+    sendSignedPeerRecord = conf.nodeConf.discovery.relayPeerExchange,
       # We send our own signed peer record when peer exchange enabled
-    agentString = Opt.some(conf.agentString),
+    agentString = Opt.some(conf.nodeConf.agentString),
   )
-  builder.withColocationLimit(conf.colocationLimit)
+  builder.withColocationLimit(peerManagerConf.colocationLimit)
   let natConf = natConfig(
-    conf.endpointConf.natStrategy,
-    conf.endpointConf.natDiscoveryTimeoutMs.int64.milliseconds,
+    endpointConf.natStrategy, endpointConf.natDiscoveryTimeoutMs.int64.milliseconds
   )
-  if conf.endpointConf.extMultiAddrsOnly:
+  if endpointConf.extMultiAddrsOnly:
     ## libp2p announces this list as is. Port mapping would target listed
     ## ports that need not be bound, so leave it off.
     if natConf.isSome():
       info "Automatic NAT port mapping stays off under ext-multiaddr-only",
-        natStrategy = $conf.endpointConf.natStrategy
+        natStrategy = $endpointConf.natStrategy
   else:
     builder.withNatConfig(natConf)
 
-  if conf.maxRelayPeers.isSome():
-    let
-      maxRelayPeers = conf.maxRelayPeers.get()
-      maxConnections = conf.maxConnections
-      # Calculate the ratio as percentages
-      relayRatio = (maxRelayPeers.float / maxConnections.float) * 100
-      serviceRatio = 100 - relayRatio
-
-    builder.withPeerManagerConfig(
-      maxConnections = conf.maxConnections,
-      relayServiceRatio = $relayRatio & ":" & $serviceRatio,
-      shardAware = conf.relayShardedPeerManagement,
-    )
-    warn "maxRelayPeers is deprecated, use relayServiceRatio instead",
-      relayServiceRatio = $relayRatio & ":" & $serviceRatio
-  else:
-    builder.withPeerManagerConfig(
-      maxConnections = conf.maxConnections,
-      relayServiceRatio = conf.relayServiceRatio,
-      shardAware = conf.relayShardedPeerManagement,
-    )
-  builder.withRateLimit(conf.rateLimit)
+  builder.withPeerManagerConfig(
+    maxConnections = peerManagerConf.maxConnections,
+    relayServiceRatio = conf.relayServiceRatio(),
+    shardAware = peerManagerConf.relayShardedPeerManagement,
+  )
+  builder.withRateLimit(?conf.rateLimit())
   builder.withCircuitRelay(relay)
 
   let node = ?builder.build().mapErr(
@@ -151,22 +137,29 @@ proc initNode(
 
 ## Mount protocols
 
-func metricTopicLabels(conf: WakuConf): TopicLabels =
+func metricTopicLabels(conf: KernelConf, subscribeShards: seq[uint16]): TopicLabels =
   ## Every shard the node is configured with; any other topic is labelled "other".
-  var shards = conf.subscribeShards & conf.extraListenShards
-  if conf.shardingConf.kind == AutoSharding:
-    for shard in conf.shardingConf.shards:
+  var shards = subscribeShards & conf.networkConf.extraListenShards
+  let sharding = conf.shardingConf()
+  if sharding.kind == AutoSharding:
+    for shard in sharding.shards:
       shards.add(shard)
-  return TopicLabels.init(conf.clusterId, shards)
+  return TopicLabels.init(conf.networkConf.clusterId, shards)
 
 proc setupProtocols(
-    node: WakuNode, conf: WakuConf
+    node: WakuNode, conf: KernelConf
 ): Future[Result[void, string]] {.async.} =
   ## Setup configured protocols on an existing Waku v2 node.
   ## Optionally include persistent message storage.
   ## No protocols are started yet.
 
-  node.mountMetadata(conf.clusterId, conf.subscribeShards).isOkOr:
+  let (net, p) = (conf.networkConf, conf.protocolsConf)
+  let clusterId = net.clusterId
+  let subscribeShards = ?conf.subscribeShards()
+  let sharding = conf.shardingConf()
+  let maxMessageSize = int(net.maxMessageSizeBytes)
+
+  node.mountMetadata(clusterId, subscribeShards).isOkOr:
     return err("failed to mount waku metadata protocol: " & error)
 
   var onFatalErrorAction = proc(msg: string) {.gcsafe, closure.} =
@@ -176,14 +169,14 @@ proc setupProtocols(
     quit(QuitFailure)
 
   #mount mix
-  if conf.mixConf.isSome():
-    let mixConf = conf.mixConf.get()
+  if p.mix.enabled:
+    let mixRlnConf = ?conf.mixRlnConf()
     var protection = Opt.none(SpamProtection)
-    if mixConf.mixRlnConfig.isSome():
-      node.wakuMixRln = ModuleRlnProtection.new(mixConf.mixRlnConfig.get(), rlnMixCall).valueOr:
+    if mixRlnConf.isSome():
+      node.wakuMixRln = ModuleRlnProtection.new(mixRlnConf.get(), rlnMixCall).valueOr:
         return err("failed to create Mix RLN adapter: " & error)
       protection = Opt.some(SpamProtection(node.wakuMixRln))
-    elif conf.presetMix:
+    elif net.mix.enabled:
       # The preset turns Mix on for a node that sets no level, and gives it no
       # Mix RLN. That is how the preset runs, not a fault of this node.
       notice "Mix runs without Mix RLN, as the network preset does: no hop is rate limited"
@@ -191,19 +184,20 @@ proc setupProtocols(
       warn "Mix runs without Mix RLN: no hop is rate limited. Set mix-rln-registry-id, or turn mix off with mix=false"
     (
       await node.mountMix(
-        conf.clusterId,
-        mixConf.mixKey,
-        mixConf.mixnodes,
+        clusterId,
+        ?conf.resolveMixKey(),
+        net.mix.nodes,
         protection,
-        allowAllAddresses = mixConf.allowAllAddresses,
-        keyRotation = mixConf.keyRotation,
+        allowAllAddresses = p.mix.allowAllAddresses,
+        keyRotation = net.mix.keyRotation,
       )
     ).isOkOr:
       return err("failed to mount waku mix protocol: " & $error)
 
   # Setup service discovery
-  if conf.kademliaDiscoveryConf.isSome():
-    var kadConf = conf.kademliaDiscoveryConf.get()
+  let kademliaConf = ?conf.kademliaConf()
+  if kademliaConf.isSome():
+    let kadConf = kademliaConf.get()
 
     # Mix is not injected here: its key is advertised at runtime in the
     # delivery record (see advertiseSelf), so plugin-hosted kademlia gets it too.
@@ -215,18 +209,18 @@ proc setupProtocols(
     # The ServicePeersRequest provider is set by WakuNode.start and cleared by
     # WakuNode.stop (startProvidersAndListeners / stopProvidersAndListeners).
 
-  if conf.storeServiceConf.isSome():
-    let storeServiceConf = conf.storeServiceConf.get()
+  if p.store.enabled:
+    let archive = conf.nodeConf.archive
 
     let archiveDriver = (
       await driver.ArchiveDriver.new(
-        storeServiceConf.dbUrl, storeServiceConf.dbVacuum, storeServiceConf.dbMigration,
-        storeServiceConf.maxNumDbConnections, onFatalErrorAction,
+        archive.messageDbUrl, archive.messageDbVacuum, archive.messageDbMigration,
+        archive.maxNumDbConnections, onFatalErrorAction,
       )
     ).valueOr:
       return err("failed to setup archive driver: " & error)
 
-    let retPolicies = policy.RetentionPolicy.new(storeServiceConf.retentionPolicies).valueOr:
+    let retPolicies = policy.RetentionPolicy.new(?conf.retentionPolicies()).valueOr:
       return err("failed to create retention policy: " & error)
 
     node.mountArchive(archiveDriver, retPolicies).isOkOr:
@@ -238,59 +232,55 @@ proc setupProtocols(
     except CatchableError:
       return err("failed to mount waku store protocol: " & getCurrentExceptionMsg())
 
-    if storeServiceConf.storeSyncConf.isSome():
-      let confStoreSync = storeServiceConf.storeSyncConf.get()
+    if p.store.sync.enabled:
+      let confStoreSync = p.store.sync
 
       (
         await node.mountStoreSync(
-          conf.clusterId,
-          conf.subscribeShards,
-          confStoreSync.rangeSec,
-          confStoreSync.intervalSec,
-          confStoreSync.relayJitterSec,
-          int(conf.maxMessageSizeBytes),
+          clusterId, subscribeShards, confStoreSync.rangeSec, confStoreSync.intervalSec,
+          confStoreSync.relayJitterSec, maxMessageSize,
         )
       ).isOkOr:
         return err("failed to mount waku store sync protocol: " & $error)
 
-      if conf.remoteStoreNode.isSome():
-        let storeNode = parsePeerInfo(conf.remoteStoreNode.get()).valueOr:
+      if conf.storeNode().isSome():
+        let storeNode = parsePeerInfo(conf.storeNode().get()).valueOr:
           return err("failed to set node waku store-sync peer: " & error)
 
         node.peerManager.addServicePeer(storeNode, WakuReconciliationCodec)
         node.peerManager.addServicePeer(storeNode, WakuTransferCodec)
 
-  mountStoreClient(node, int(conf.maxMessageSizeBytes))
-  if conf.remoteStoreNode.isSome():
-    let storeNode = parsePeerInfo(conf.remoteStoreNode.get()).valueOr:
+  mountStoreClient(node, maxMessageSize)
+  if conf.storeNode().isSome():
+    let storeNode = parsePeerInfo(conf.storeNode().get()).valueOr:
       return err("failed to set node waku store peer: " & error)
     node.peerManager.addServicePeer(storeNode, WakuStoreCodec)
 
-  if conf.configuredStoreNodesOnly:
+  if p.store.configuredStoreNodesOnly:
     var storePeers: seq[RemotePeerInfo]
-    for storeNode in conf.presetStoreNodes:
+    for storeNode in net.storeNodes:
       let storePeer = parsePeerInfo(storeNode).valueOr:
         return err("failed to parse store node " & storeNode & ": " & error)
       storePeers.add(storePeer)
     node.peerManager.setExclusivePeers(WakuStoreCodec, storePeers)
 
-  if conf.storeServiceConf.isSome and conf.storeServiceConf.get().resume:
+  if p.store.enabled and p.store.resume:
     node.setupStoreResume()
 
-  if conf.shardingConf.kind == AutoSharding:
-    node.mountAutoSharding(conf.clusterId, conf.shardingConf.shards).isOkOr:
+  if sharding.kind == AutoSharding:
+    node.mountAutoSharding(clusterId, sharding.shards).isOkOr:
       return err("failed to mount waku auto sharding: " & error)
   else:
     info "Auto sharding is disabled"
 
-  for shardId in conf.extraListenShards:
+  for shardId in net.extraListenShards:
     node.subscriptionManager.extraListenShards.add(
-      $RelayShard(clusterId: conf.clusterId, shardId: shardId)
+      $RelayShard(clusterId: clusterId, shardId: shardId)
     )
 
   # Mount relay on all nodes
   var peerExchangeHandler = Opt.none(RoutingRecordsHandler)
-  if conf.relayPeerExchange:
+  if conf.nodeConf.discovery.relayPeerExchange:
     proc handlePeerExchange(
         peer: PeerId, topic: string, peers: seq[RoutingRecordsPair]
     ) {.gcsafe.} =
@@ -309,35 +299,30 @@ proc setupProtocols(
 
     peerExchangeHandler = Opt.some(handlePeerExchange)
 
-  let shards = conf.subscribeShards.mapIt(
-    RelayShard(clusterId: conf.clusterId, shardId: uint16(it))
-  )
+  let shards =
+    subscribeShards.mapIt(RelayShard(clusterId: clusterId, shardId: uint16(it)))
 
-  if conf.relay:
-    debug "Setting max message size", num_bytes = conf.maxMessageSizeBytes
+  if p.relay:
+    debug "Setting max message size", num_bytes = net.maxMessageSizeBytes
 
-    (
-      await mountRelay(
-        node, peerExchangeHandler = peerExchangeHandler, int(conf.maxMessageSizeBytes)
-      )
-    ).isOkOr:
+    (await mountRelay(node, peerExchangeHandler = peerExchangeHandler, maxMessageSize)).isOkOr:
       return err("failed to mount waku relay protocol: " & $error)
 
     # Add validation keys to protected topics
     var subscribedProtectedShards: seq[ProtectedShard]
-    for shardKey in conf.protectedShards:
-      if shardKey.shard notin conf.subscribeShards:
+    for shardKey in net.protectedShards:
+      if shardKey.shard notin subscribeShards:
         warn "protected shard not in subscribed shards, skipping adding validator",
           protectedShard = shardKey.shard, subscribedShards = shards
         continue
       subscribedProtectedShards.add(shardKey)
       notice "routing only signed traffic",
         protectedShard = shardKey.shard, publicKey = shardKey.key
-    node.wakuRelay.addSignedShardsValidator(subscribedProtectedShards, conf.clusterId)
+    node.wakuRelay.addSignedShardsValidator(subscribedProtectedShards, clusterId)
 
-  if conf.rendezvous:
-    await node.mountRendezvous(conf.clusterId, shards)
-    await node.mountRendezvousClient(conf.clusterId)
+  if net.discovery.rendezvous:
+    await node.mountRendezvous(clusterId, shards)
+    await node.mountRendezvousClient(clusterId)
 
   # Keepalive mounted on all nodes
   try:
@@ -352,10 +337,10 @@ proc setupProtocols(
   # without RLN.
   let rlnDescriptors = [
     rlnLezDescriptor(),
-    rlnEvmDescriptor(conf.rlnEvmConf, onFatalErrorAction, node.brokerCtx),
+    rlnEvmDescriptor(?conf.rlnEvmConf(), onFatalErrorAction, node.brokerCtx),
   ]
 
-  let selectedRln = selectRlnPlugin(rlnDescriptors, conf.rlnRelay).valueOr:
+  let selectedRln = selectRlnPlugin(rlnDescriptors, net.rln.enabled).valueOr:
     return err("failed call selectRlnPlugin: " & $error)
 
   if selectedRln.isNone():
@@ -369,12 +354,10 @@ proc setupProtocols(
       info "Mounting RLN backend", backend = descriptor.name
       let mounted = (await descriptor.mount()).valueOr:
         return err("failed to mount RLN backend" & $error)
-      node.mountRln(
-        mounted, RlnCommonConf(disableValidation: conf.rlnDisableValidation)
-      )
+      node.mountRln(mounted, RlnCommonConf(disableValidation: not net.rln.validation))
 
   # NOTE Must be mounted after relay
-  if conf.lightPush:
+  if conf.lightPushService():
     try:
       (await mountLightPush(node, node.rateLimitSettings.getSetting(LIGHTPUSH))).isOkOr:
         return err("failed to mount waku lightpush protocol: " & $error)
@@ -386,19 +369,19 @@ proc setupProtocols(
 
   mountLightPushClient(node)
   mountLegacyLightPushClient(node)
-  if conf.remoteLightPushNode.isSome():
-    let lightPushNode = parsePeerInfo(conf.remoteLightPushNode.get()).valueOr:
+  if conf.lightpushNode().isSome():
+    let lightPushNode = parsePeerInfo(conf.lightpushNode().get()).valueOr:
       return err("failed to set node waku lightpush peer: " & error)
     node.peerManager.addServicePeer(lightPushNode, WakuLightPushCodec)
     node.peerManager.addServicePeer(lightPushNode, WakuLegacyLightPushCodec)
 
   # Filter setup. NOTE Must be mounted after relay
-  if conf.filterServiceConf.isSome():
-    let confFilter = conf.filterServiceConf.get()
+  if p.filter.enabled:
+    let confFilter = p.filter
     try:
       await mountFilter(
         node,
-        subscriptionTimeout = chronos.seconds(confFilter.subscriptionTimeout),
+        subscriptionTimeout = chronos.seconds(confFilter.subscriptionTimeoutSec),
         maxFilterPeers = confFilter.maxPeersToServe,
         maxFilterCriteriaPerPeer = confFilter.maxCriteria,
         rateLimitSetting = node.rateLimitSettings.getSetting(FILTER),
@@ -407,8 +390,8 @@ proc setupProtocols(
       return err("failed to mount waku filter protocol: " & getCurrentExceptionMsg())
 
   await node.mountFilterClient()
-  if conf.remoteFilterNode.isSome():
-    let filterNode = parsePeerInfo(conf.remoteFilterNode.get()).valueOr:
+  if conf.filterNode().isSome():
+    let filterNode = parsePeerInfo(conf.filterNode().get()).valueOr:
       return err("failed to set node waku filter peer: " & error)
     try:
       node.peerManager.addServicePeer(filterNode, WakuFilterSubscribeCodec)
@@ -417,24 +400,23 @@ proc setupProtocols(
         err("failed to mount waku filter client protocol: " & getCurrentExceptionMsg())
 
   # waku peer exchange setup
-  if conf.peerExchangeService:
+  if conf.nodeConf.discovery.peerExchange:
     try:
       await mountPeerExchange(
-        node, Opt.some(conf.clusterId), node.rateLimitSettings.getSetting(PEEREXCHG)
+        node, Opt.some(clusterId), node.rateLimitSettings.getSetting(PEEREXCHG)
       )
     except CatchableError:
       return
         err("failed to mount waku peer-exchange protocol: " & getCurrentExceptionMsg())
 
-  if conf.remotePeerExchangeNode.isSome():
-    let peerExchangeNode = parsePeerInfo(conf.remotePeerExchangeNode.get()).valueOr:
+  if conf.peerExchangeNode().isSome():
+    let peerExchangeNode = parsePeerInfo(conf.peerExchangeNode().get()).valueOr:
       return err("failed to set node waku peer-exchange peer: " & error)
     node.peerManager.addServicePeer(peerExchangeNode, WakuPeerExchangeCodec)
 
-  if conf.peerExchangeDiscovery:
-    await node.mountPeerExchangeClient()
+  await node.mountPeerExchangeClient()
 
-  let metricTopics = metricTopicLabels(conf)
+  let metricTopics = metricTopicLabels(conf, subscribeShards)
   node.peerManager.metricTopics = metricTopics
   if not node.wakuRelay.isNil():
     node.wakuRelay.metricTopics = metricTopics
@@ -448,7 +430,7 @@ proc setupProtocols(
 ## Start node
 
 proc startNode*(
-    node: WakuNode, conf: WakuConf, dynamicBootstrapNodes: seq[RemotePeerInfo] = @[]
+    node: WakuNode, conf: KernelConf, dynamicBootstrapNodes: seq[RemotePeerInfo] = @[]
 ): Future[Result[void, string]] {.async: (raises: []).} =
   ## Start a configured node and all mounted protocols.
   ## Connect to static nodes and start keep-alive.
@@ -469,17 +451,19 @@ proc startNode*(
     except CancelledError:
       return err("cancelled during the RLN backend start hook")
 
+  let staticNodes = ?conf.staticNodes()
+
   # Connect to configured static nodes
-  if conf.staticNodes.len > 0:
+  if staticNodes.len > 0:
     try:
-      await connectToNodes(node, conf.staticNodes, "static")
+      await connectToNodes(node, staticNodes, "static")
     except CatchableError:
       return err("failed to connect to static nodes: " & getCurrentExceptionMsg())
 
   # With `configuredStoreNodesOnly`, the store client health counts only the
   # configured store nodes that are connected. Do not wait for the dials, so
   # an unreachable store node does not make the start slow. `stop` cancels them.
-  if conf.configuredStoreNodesOnly:
+  if conf.protocolsConf.store.configuredStoreNodesOnly:
     node.storeNodesConnectFut =
       node.connectToNodes(conf.configuredStoreNodes(), "store")
 
@@ -492,7 +476,7 @@ proc startNode*(
         err("failed to connect to dynamic bootstrap nodes: " & getCurrentExceptionMsg())
 
   # retrieve px peers and add the to the peer store
-  if conf.remotePeerExchangeNode.isSome():
+  if conf.peerExchangeNode().isSome():
     var desiredOutDegree = DefaultPXNumPeersReq
     if not node.wakuRelay.isNil() and node.wakuRelay.parameters.d.uint64() > 0:
       desiredOutDegree = node.wakuRelay.parameters.d.uint64()
@@ -503,41 +487,51 @@ proc startNode*(
   #
   # Use px to periodically get peers if discv5 is disabled, as discv5 nodes have their own
   # periodic loop to find peers and px returned peers actually come from discv5
-  if conf.peerExchangeDiscovery and not conf.discv5Conf.isSome():
+  if not conf.networkConf.discovery.discv5:
     node.startPeerExchangeLoop()
 
   # Protect static peers before `peerManager.start()` runs the first prune tick.
-  if conf.staticNodes.len > 0:
-    node.peerManager.startStaticPeersRedial(conf.staticNodes)
+  if staticNodes.len > 0:
+    node.peerManager.startStaticPeersRedial(staticNodes)
 
   # Maintain relay connections
-  if conf.relay:
+  if conf.protocolsConf.relay:
     node.peerManager.start()
 
   return ok()
 
 proc setupNode*(
-    wakuConf: WakuConf, rng: crypto.Rng = crypto.newRng(), relay: Relay
+    conf: KernelConf,
+    nodeKey: crypto.PrivateKey,
+    rng: crypto.Rng = crypto.newRng(),
+    relay: Relay,
 ): Future[Result[WakuNode, string]] {.async.} =
+  var endpointConf = ?conf.endpointConf()
   ## Libplum resolves an any strategy when the NAT service starts.
-  wakuConf.endpointConf.natStrategy =
-    await resolveNatStrategy(wakuConf.endpointConf.natStrategy)
+  endpointConf.natStrategy = await resolveNatStrategy(endpointConf.natStrategy)
 
   let netConfig = (
     await networkConfiguration(
-      wakuConf.clusterId, wakuConf.endpointConf, wakuConf.discv5Conf,
-      wakuConf.webSocketConf, wakuConf.quicConf, wakuConf.wakuFlags,
-      wakuConf.dnsAddrsNameServers,
+      conf.networkConf.clusterId,
+      endpointConf,
+      ?conf.discv5Conf(),
+      ?conf.webSocketParams(),
+      conf.quicConf(),
+      conf.wakuFlags(),
+      conf.nodeConf.transport.dnsNameServers,
     )
   ).valueOr:
     error "failed to create internal config", error = error
     return err("failed to create internal config: " & error)
 
-  let record = enrConfiguration(wakuConf, netConfig).valueOr:
+  let relayShards = RelayShards(
+    clusterId: conf.networkConf.clusterId, shardIds: ?conf.subscribeShards()
+  )
+  let record = enrConfiguration(nodeKey, relayShards, netConfig).valueOr:
     error "failed to create record", error = error
     return err("failed to create record: " & error)
 
-  if isClusterMismatched(record, wakuConf.clusterId):
+  if isClusterMismatched(record, conf.networkConf.clusterId):
     error "cluster id mismatch configured shards"
     return err("cluster id mismatch configured shards")
 
@@ -545,21 +539,23 @@ proc setupNode*(
 
   ## Peer persistence
   var peerStore: Opt[WakuPeerStorage]
-  if wakuConf.peerPersistence:
+  if conf.nodeConf.peerManager.peerPersistence:
     peerStore = setupPeerStorage().valueOr:
       error "Setting up storage failed", error = "failed to setup peer store " & error
       return err("Setting up storage failed: " & error)
 
   info "Initializing node"
 
-  let node = initNode(wakuConf, netConfig, rng, record, peerStore, relay).valueOr:
+  let node = initNode(
+    conf, nodeKey, endpointConf, netConfig, rng, record, peerStore, relay
+  ).valueOr:
     error "Initializing node failed", error = error
     return err("Initializing node failed: " & error)
 
   info "Mounting protocols"
 
   try:
-    (await node.setupProtocols(wakuConf)).isOkOr:
+    (await node.setupProtocols(conf)).isOkOr:
       error "Mounting protocols failed", error = error
       return err("Mounting protocols failed: " & error)
   except CatchableError:
