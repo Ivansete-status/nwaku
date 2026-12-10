@@ -7,7 +7,7 @@ import
   logos_delivery/waku/node/waku_node,
   logos_delivery/waku/node/waku_node/lightpush,
   logos_delivery/waku/api/publish,
-  logos_delivery/waku/factory/waku_conf,
+  logos_delivery/waku/factory/kernel_resolve,
   logos_delivery/waku/rln/[protocol_metrics, rln_api, rln_plugin],
   logos_delivery/waku/rln/rln_evm/message_id_store,
   logos_delivery/waku/rln/rln_lez/[rln_lez, transport],
@@ -22,8 +22,8 @@ import
   ../waku_rln_relay/rln/waku_rln_relay_utils
 import logos_delivery/conf/adaptors/node_conf_adaptor
 
-proc testConf(): WakuConf =
-  defaultTestWakuNodeConf().toWakuConf().valueOr:
+proc testConf(): KernelConf =
+  defaultTestWakuNodeConf().toValidKernelConf().valueOr:
     raiseAssert error
 
 const TestEpochSizeSec = 1'u64

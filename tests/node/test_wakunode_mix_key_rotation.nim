@@ -14,7 +14,7 @@ import
     node/waku_node/relay,
     waku_mix,
     waku_enr/capabilities,
-    factory/waku_conf,
+    factory/kernel_resolve,
     discovery/peer_discovery_interface,
     discovery/self_advertisement,
   ],
@@ -53,11 +53,11 @@ suite "Waku Mix - key rotation":
     let backend = FakeBackend.create("service", @["service"])
     backend.pauseNextAdvert = pauseFirstAdvert
     node.attachDiscovery(IPeerDiscovery(backend))
-    let conf = defaultKernelConf().expect("kernel conf").toWakuConf().expect("conf")
-    conf.wakuFlags = CapabilitiesBitfield.init(relay = true, mix = true)
-    conf.mixConf = Opt.some(MixConf())
+    let conf =
+      defaultKernelConf().expect("kernel conf").toValidKernelConf().expect("conf")
+    let flags = CapabilitiesBitfield.init(relay = true, mix = true)
     let provided = GetSelfAdvert.provideIt(node.advertCtx):
-      return ok(deliveryAdvertPart(conf, @[0'u16]))
+      return ok(deliveryAdvertPart(conf.networkConf.clusterId, flags, @[0'u16]))
     node.keepAdvertProvider(provided.expect("provides the delivery part"))
     # A node provides its mix key only when it relays for others.
     (await node.mountRelay()).isOkOr:

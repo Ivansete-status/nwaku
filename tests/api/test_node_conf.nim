@@ -6,9 +6,8 @@ import
   logos_delivery/api/conf/logos_delivery_conf_json,
   logos_delivery/api/conf/logos_delivery_conf,
   tools/confutils/cli_args,
-  logos_delivery/waku/factory/waku_conf,
-  logos_delivery/waku/factory/networks_config
-import logos_delivery/conf/adaptors/[node_conf_adaptor, waku_conf_adaptor]
+  logos_delivery/waku/factory/[waku_conf, networks_config, kernel_resolve]
+import logos_delivery/conf/adaptors/node_conf_adaptor
 
 suite "WakuNodeConf - preset integration":
   test "TWN preset applies TheWakuNetworkConf":
@@ -18,14 +17,14 @@ suite "WakuNodeConf - preset integration":
     conf.preset = "twn"
 
     ## When
-    let wakuConfRes = conf.toWakuConf()
+    let wakuConfRes = conf.toValidKernelConf()
 
     ## Then
     require wakuConfRes.isOk()
     let wakuConf = wakuConfRes.get()
-    require wakuConf.validate().isOk()
+    require wakuConf.validateKernel().isOk()
     check:
-      wakuConf.clusterId == 1
+      wakuConf.networkConf.clusterId == 1
 
   test "LogosDev preset applies LogosDevConf":
     ## Given
@@ -34,14 +33,14 @@ suite "WakuNodeConf - preset integration":
     conf.preset = "logosdev"
 
     ## When
-    let wakuConfRes = conf.toWakuConf()
+    let wakuConfRes = conf.toValidKernelConf()
 
     ## Then
     require wakuConfRes.isOk()
     let wakuConf = wakuConfRes.get()
-    require wakuConf.validate().isOk()
+    require wakuConf.validateKernel().isOk()
     check:
-      wakuConf.clusterId == 3
+      wakuConf.networkConf.clusterId == 3
 
   test "LogosDev preset keeps discv5 off under the default protocol flags":
     ## Given the order of the node CLI: flags, then the default protocol flags
@@ -51,13 +50,13 @@ suite "WakuNodeConf - preset integration":
     applyModeFlags(conf, DefaultKernelModeFlags)
 
     ## When
-    let wakuConf = conf.toWakuConf().valueOr:
+    let wakuConf = conf.toValidKernelConf().valueOr:
       raiseAssert error
 
     ## Then
     check:
       conf.discv5Discovery.isNone()
-      wakuConf.discv5Conf.isNone()
+      wakuConf.discv5Conf().get().isNone()
 
   test "LogosDev preset routes multiaddr entry nodes into kad bootstrap":
     ## Given
@@ -66,15 +65,15 @@ suite "WakuNodeConf - preset integration":
     conf.preset = "logosdev"
 
     ## When
-    let wakuConfRes = conf.toWakuConf()
+    let wakuConfRes = conf.toValidKernelConf()
 
     ## Then
     require wakuConfRes.isOk()
     let wakuConf = wakuConfRes.get()
-    require wakuConf.kademliaDiscoveryConf.isSome()
+    require wakuConf.kademliaConf().get().isSome()
     let preset = NetworkPresetConf.LogosDevConf()
     check:
-      wakuConf.kademliaDiscoveryConf.get().bootstrapNodes.len ==
+      wakuConf.kademliaConf().get().get().bootstrapNodes.len ==
         preset.kadBootstrapNodes.len + preset.entryNodes.len
 
   test "LogosDev preset gives the kad discovery the node's cluster":
@@ -82,14 +81,14 @@ suite "WakuNodeConf - preset integration":
       raiseAssert error
     conf.preset = "logosdev"
 
-    let wakuConf = conf.toWakuConf().valueOr:
+    let wakuConf = conf.toValidKernelConf().valueOr:
       checkpoint error
       fail()
       return
     check:
-      wakuConf.clusterId == 3
-      wakuConf.kademliaDiscoveryConf.isSome() and
-        wakuConf.kademliaDiscoveryConf.get().clusterId == 3
+      wakuConf.networkConf.clusterId == 3
+      wakuConf.kademliaConf().get().isSome() and
+        wakuConf.kademliaConf().get().get().clusterId == 3
 
   test "LogosTest preset applies LogosTestConf":
     ## Given
@@ -98,15 +97,15 @@ suite "WakuNodeConf - preset integration":
     conf.preset = "logostest"
 
     ## When
-    let wakuConfRes = conf.toWakuConf()
+    let wakuConfRes = conf.toValidKernelConf()
 
     ## Then
     require wakuConfRes.isOk()
     let wakuConf = wakuConfRes.get()
-    require wakuConf.validate().isOk()
+    require wakuConf.validateKernel().isOk()
     check:
-      wakuConf.clusterId == 2
-    check wakuConf.staticNodes == NetworkPresetConf.LogosTestConf().entryNodes
+      wakuConf.networkConf.clusterId == 2
+    check wakuConf.staticNodes().get() == NetworkPresetConf.LogosTestConf().entryNodes
 
   test "Cluster id 2 alone sets the cluster only, without a preset":
     ## Given
@@ -115,13 +114,13 @@ suite "WakuNodeConf - preset integration":
     conf.clusterId = Opt.some(2'u16)
 
     ## When
-    let wakuConf = conf.toWakuConf().valueOr:
+    let wakuConf = conf.toValidKernelConf().valueOr:
       raiseAssert error
 
     ## Then
     check:
-      wakuConf.clusterId == 2
-      wakuConf.staticNodes.len == 0
+      wakuConf.networkConf.clusterId == 2
+      wakuConf.staticNodes().get().len == 0
 
   test "Cluster id 2 with the logos.test preset applies LogosTestConf":
     ## Given
@@ -131,14 +130,14 @@ suite "WakuNodeConf - preset integration":
     conf.preset = "logos.test"
 
     ## When
-    let wakuConf = conf.toWakuConf().valueOr:
+    let wakuConf = conf.toValidKernelConf().valueOr:
       raiseAssert error
 
     ## Then
     check:
-      wakuConf.validate().isOk()
-      wakuConf.clusterId == 2
-      wakuConf.staticNodes == NetworkPresetConf.LogosTestConf().entryNodes
+      wakuConf.validateKernel().isOk()
+      wakuConf.networkConf.clusterId == 2
+      wakuConf.staticNodes().get() == NetworkPresetConf.LogosTestConf().entryNodes
 
   test "StatusProd preset applies StatusProdConf":
     ## Given
@@ -147,20 +146,20 @@ suite "WakuNodeConf - preset integration":
     conf.preset = "status.prod"
 
     ## When
-    let wakuConfRes = conf.toWakuConf()
+    let wakuConfRes = conf.toValidKernelConf()
 
     ## Then
     require wakuConfRes.isOk()
     let wakuConf = wakuConfRes.get()
-    require wakuConf.validate().isOk()
+    require wakuConf.validateKernel().isOk()
     check:
-      wakuConf.clusterId == 16
-      wakuConf.shardingConf.kind == AutoSharding
-      toSeq(wakuConf.shardingConf.shards) == @[32'u16]
-      wakuConf.subscribeShards == @[32'u16]
-      wakuConf.extraListenShards == @[64'u16]
-      wakuConf.presetStoreNodes == NetworkPresetConf.StatusProdConf().storeNodes
-      wakuConf.rlnEvmConf.isNone()
+      wakuConf.networkConf.clusterId == 16
+      wakuConf.shardingConf().kind == AutoSharding
+      toSeq(wakuConf.shardingConf().shards) == @[32'u16]
+      wakuConf.subscribeShards().get() == @[32'u16]
+      wakuConf.networkConf.extraListenShards == @[64'u16]
+      wakuConf.networkConf.storeNodes == NetworkPresetConf.StatusProdConf().storeNodes
+      wakuConf.rlnEvmConf().get().isNone()
 
   test "StatusStaging preset applies StatusStagingConf":
     ## Given
@@ -169,19 +168,19 @@ suite "WakuNodeConf - preset integration":
     conf.preset = "status.staging"
 
     ## When
-    let wakuConfRes = conf.toWakuConf()
+    let wakuConfRes = conf.toValidKernelConf()
 
     ## Then
     require wakuConfRes.isOk()
     let wakuConf = wakuConfRes.get()
-    require wakuConf.validate().isOk()
+    require wakuConf.validateKernel().isOk()
     check:
-      wakuConf.clusterId == 16
-      toSeq(wakuConf.shardingConf.shards) == @[32'u16]
-      wakuConf.subscribeShards == @[32'u16]
-      wakuConf.extraListenShards == @[64'u16]
-      wakuConf.presetStoreNodes == NetworkPresetConf.StatusStagingConf().storeNodes
-      wakuConf.rlnEvmConf.isNone()
+      wakuConf.networkConf.clusterId == 16
+      toSeq(wakuConf.shardingConf().shards) == @[32'u16]
+      wakuConf.subscribeShards().get() == @[32'u16]
+      wakuConf.networkConf.extraListenShards == @[64'u16]
+      wakuConf.networkConf.storeNodes == NetworkPresetConf.StatusStagingConf().storeNodes
+      wakuConf.rlnEvmConf().get().isNone()
 
   test "configured-store-nodes-only keeps the preset's store nodes":
     ## Given
@@ -191,15 +190,15 @@ suite "WakuNodeConf - preset integration":
     conf.configuredStoreNodesOnly = true
 
     ## When
-    let wakuConfRes = conf.toWakuConf()
+    let wakuConfRes = conf.toValidKernelConf()
 
     ## Then
     require wakuConfRes.isOk()
     let wakuConf = wakuConfRes.get()
     check:
-      wakuConf.validate().isOk()
-      wakuConf.configuredStoreNodesOnly
-      wakuConf.presetStoreNodes == NetworkPresetConf.StatusProdConf().storeNodes
+      wakuConf.validateKernel().isOk()
+      wakuConf.protocolsConf.store.configuredStoreNodesOnly
+      wakuConf.networkConf.storeNodes == NetworkPresetConf.StatusProdConf().storeNodes
 
   test "num-shards-in-network replaces a preset's shards":
     ## Given
@@ -209,11 +208,11 @@ suite "WakuNodeConf - preset integration":
     conf.numShardsInNetwork = 2
 
     ## When
-    let wakuConfRes = conf.toWakuConf()
+    let wakuConfRes = conf.toValidKernelConf()
 
     ## Then
     require wakuConfRes.isOk()
-    check toSeq(wakuConfRes.get().shardingConf.shards) == @[0'u16, 1]
+    check toSeq(wakuConfRes.get().shardingConf().shards) == @[0'u16, 1]
 
   test "StatusProd preset with autosharding shards lands on those shards":
     ## Given
@@ -223,15 +222,15 @@ suite "WakuNodeConf - preset integration":
     conf.autoshardingShards = @[32'u16]
 
     ## When
-    let wakuConfRes = conf.toWakuConf()
+    let wakuConfRes = conf.toValidKernelConf()
 
     ## Then
     require wakuConfRes.isOk()
     let wakuConf = wakuConfRes.get()
-    require wakuConf.validate().isOk()
+    require wakuConf.validateKernel().isOk()
     check:
-      toSeq(wakuConf.shardingConf.shards) == @[32'u16]
-      wakuConf.subscribeShards == @[32'u16]
+      toSeq(wakuConf.shardingConf().shards) == @[32'u16]
+      wakuConf.subscribeShards().get() == @[32'u16]
 
   test "Extra listen shards reach the node configuration":
     ## Given
@@ -242,15 +241,15 @@ suite "WakuNodeConf - preset integration":
     conf.extraListenShards = @[64'u16]
 
     ## When
-    let wakuConfRes = conf.toWakuConf()
+    let wakuConfRes = conf.toValidKernelConf()
 
     ## Then
     require wakuConfRes.isOk()
     let wakuConf = wakuConfRes.get()
-    require wakuConf.validate().isOk()
+    require wakuConf.validateKernel().isOk()
     check:
-      wakuConf.subscribeShards == @[32'u16]
-      wakuConf.extraListenShards == @[64'u16]
+      wakuConf.subscribeShards().get() == @[32'u16]
+      wakuConf.networkConf.extraListenShards == @[64'u16]
 
   test "Autosharding shards set the shard count over the preset's":
     ## Given
@@ -260,15 +259,15 @@ suite "WakuNodeConf - preset integration":
     conf.autoshardingShards = @[32'u16, 64]
 
     ## When
-    let wakuConfRes = conf.toWakuConf()
+    let wakuConfRes = conf.toValidKernelConf()
 
     ## Then
     require wakuConfRes.isOk()
     let wakuConf = wakuConfRes.get()
-    require wakuConf.validate().isOk()
+    require wakuConf.validateKernel().isOk()
     check:
-      wakuConf.shardingConf.numShards == 2
-      wakuConf.subscribeShards == @[32'u16, 64]
+      wakuConf.shardingConf().numShards == 2
+      wakuConf.subscribeShards().get() == @[32'u16, 64]
 
   test "Autosharding shards must not repeat a shard":
     ## Given
@@ -278,7 +277,7 @@ suite "WakuNodeConf - preset integration":
     conf.autoshardingShards = @[32'u16, 32]
 
     ## When
-    let wakuConfRes = conf.toWakuConf()
+    let wakuConfRes = conf.toValidKernelConf()
 
     ## Then
     check wakuConfRes.isErr()
@@ -292,7 +291,7 @@ suite "WakuNodeConf - preset integration":
     conf.autoshardingShards = @[32'u16, 64]
 
     ## When
-    let wakuConfRes = conf.toWakuConf()
+    let wakuConfRes = conf.toValidKernelConf()
 
     ## Then
     check wakuConfRes.isErr()
@@ -304,7 +303,7 @@ suite "WakuNodeConf - preset integration":
     conf.preset = "nonexistent"
 
     ## When
-    let wakuConfRes = conf.toWakuConf()
+    let wakuConfRes = conf.toValidKernelConf()
 
     ## Then
     check wakuConfRes.isErr()
@@ -316,13 +315,13 @@ suite "WakuNodeConf - external discovery":
       raiseAssert error
 
     ## When
-    let wakuConf = conf.toWakuConf().valueOr:
+    let wakuConf = conf.toValidKernelConf().valueOr:
       raiseAssert error
 
     ## Then
     ## Nothing can imply intent: the plugin arrives at runtime and carries no
     ## config, so only the explicit flag builds the backend.
-    check wakuConf.externalDiscoveryConf.isNone()
+    check wakuConf.externalDiscoveryConf().get().isNone()
 
   test "enabling it builds the conf with the given intervals":
     ## Given
@@ -333,12 +332,12 @@ suite "WakuNodeConf - external discovery":
     conf.kadRandomLookupIntervalSec = 25
 
     ## When
-    let wakuConf = conf.toWakuConf().valueOr:
+    let wakuConf = conf.toValidKernelConf().valueOr:
       raiseAssert error
 
     ## Then
-    require wakuConf.externalDiscoveryConf.isSome()
-    let extConf = wakuConf.externalDiscoveryConf.get()
+    require wakuConf.externalDiscoveryConf().get().isSome()
+    let extConf = wakuConf.externalDiscoveryConf().get().get()
     check:
       extConf.serviceLookupInterval == chronos.seconds(15)
       extConf.randomLookupInterval == chronos.seconds(25)
@@ -350,12 +349,12 @@ suite "WakuNodeConf - external discovery":
     conf.pluginKadDiscovery = Opt.some(true)
 
     ## When
-    let wakuConf = conf.toWakuConf().valueOr:
+    let wakuConf = conf.toValidKernelConf().valueOr:
       raiseAssert error
 
     ## Then
-    require wakuConf.externalDiscoveryConf.isSome()
-    let extConf = wakuConf.externalDiscoveryConf.get()
+    require wakuConf.externalDiscoveryConf().get().isSome()
+    let extConf = wakuConf.externalDiscoveryConf().get().get()
     check:
       extConf.serviceLookupInterval == DefaultKadServiceLookupInterval
       extConf.randomLookupInterval == DefaultKadRandomLookupInterval
@@ -372,7 +371,7 @@ suite "WakuNodeConf - service discovery exclusivity":
     conf.enableKadDiscovery = Opt.some(true)
     conf.pluginKadDiscovery = Opt.some(true)
 
-    let res = conf.toWakuConf()
+    let res = conf.toValidKernelConf()
     check:
       res.isErr()
       "mutually exclusive" in res.error
@@ -385,14 +384,14 @@ suite "WakuNodeConf - service discovery exclusivity":
     conf.preset = "logosdev"
     conf.pluginKadDiscovery = Opt.some(true)
 
-    let wakuConf = conf.toWakuConf().valueOr:
+    let wakuConf = conf.toValidKernelConf().valueOr:
       raiseAssert error
     check:
-      wakuConf.kademliaDiscoveryConf.isNone()
-      wakuConf.externalDiscoveryConf.isSome()
+      wakuConf.kademliaConf().get().isNone()
+      wakuConf.externalDiscoveryConf().get().isSome()
       ## The preset's kad bootstrap peers (the fleet's libp2p_module hosts) come
       ## first: the host hands libp2p only the first bootstrap peer.
-      wakuConf.externalDiscoveryConf.get().bootstrapNodes ==
+      wakuConf.externalDiscoveryConf().get().get().bootstrapNodes ==
         NetworkPresetConf.LogosDevConf().kadBootstrapNodes &
         NetworkPresetConf.LogosDevConf().entryNodes
 
@@ -404,18 +403,19 @@ suite "WakuNodeConf - service discovery exclusivity":
       "/ip4/127.0.0.1/tcp/44001/p2p/16Uiu2HAmTUbnxLGT9JvV6mu9oPyDjqHK4Phs1VDJNUgESgNSkuby"
     ]
 
-    let wakuConf = conf.toWakuConf().valueOr:
+    let wakuConf = conf.toValidKernelConf().valueOr:
       raiseAssert error
     check:
-      wakuConf.kademliaDiscoveryConf.isNone()
-      wakuConf.externalDiscoveryConf.get().bootstrapNodes == conf.kadBootstrapNodes
+      wakuConf.kademliaConf().get().isNone()
+      wakuConf.externalDiscoveryConf().get().get().bootstrapNodes ==
+        conf.kadBootstrapNodes
 
   test "a malformed plugin bootstrap node is refused":
     var conf = defaultKernelConf().valueOr:
       raiseAssert error
     conf.pluginKadDiscovery = Opt.some(true)
     conf.kadBootstrapNodes = @["/ip4/127.0.0.1/tcp/44001"]
-    check conf.toWakuConf().isErr()
+    check conf.toValidKernelConf().isErr()
 
   test "turning kademlia off lets external run under a preset":
     var conf = defaultKernelConf().valueOr:
@@ -424,33 +424,35 @@ suite "WakuNodeConf - service discovery exclusivity":
     conf.pluginKadDiscovery = Opt.some(true)
     conf.enableKadDiscovery = Opt.some(false)
 
-    let wakuConf = conf.toWakuConf().valueOr:
+    let wakuConf = conf.toValidKernelConf().valueOr:
       raiseAssert error
     check:
-      wakuConf.kademliaDiscoveryConf.isNone()
-      wakuConf.externalDiscoveryConf.isSome()
+      wakuConf.kademliaConf().get().isNone()
+      wakuConf.externalDiscoveryConf().get().isSome()
 
   test "either alone, and neither, are all fine":
     ## Both off is a valid node: discv5 or static peers may be doing the work.
     var internalOnly = defaultKernelConf().valueOr:
       raiseAssert error
     internalOnly.enableKadDiscovery = Opt.some(true)
-    let a = internalOnly.toWakuConf().valueOr:
+    let a = internalOnly.toValidKernelConf().valueOr:
       raiseAssert error
 
     var externalOnly = defaultKernelConf().valueOr:
       raiseAssert error
     externalOnly.pluginKadDiscovery = Opt.some(true)
-    let b = externalOnly.toWakuConf().valueOr:
+    let b = externalOnly.toValidKernelConf().valueOr:
       raiseAssert error
 
-    let c = defaultKernelConf().valueOr(raiseAssert "defaults").toWakuConf().valueOr:
+    let c = defaultKernelConf()
+      .valueOr(raiseAssert "defaults")
+      .toValidKernelConf().valueOr:
         raiseAssert error
 
     check:
-      a.kademliaDiscoveryConf.isSome() and a.externalDiscoveryConf.isNone()
-      b.kademliaDiscoveryConf.isNone() and b.externalDiscoveryConf.isSome()
-      c.kademliaDiscoveryConf.isNone() and c.externalDiscoveryConf.isNone()
+      a.kademliaConf().get().isSome() and a.externalDiscoveryConf().get().isNone()
+      b.kademliaConf().get().isNone() and b.externalDiscoveryConf().get().isSome()
+      c.kademliaConf().get().isNone() and c.externalDiscoveryConf().get().isNone()
 
   test "discv5 stays independent of both":
     ## Discv5 is a different protocol over a different peer set; the exclusion
@@ -460,21 +462,21 @@ suite "WakuNodeConf - service discovery exclusivity":
     conf.discv5Discovery = Opt.some(true)
     conf.pluginKadDiscovery = Opt.some(true)
 
-    let wakuConf = conf.toWakuConf().valueOr:
+    let wakuConf = conf.toValidKernelConf().valueOr:
       raiseAssert error
     check:
-      wakuConf.discv5Conf.isSome()
-      wakuConf.externalDiscoveryConf.isSome()
+      wakuConf.discv5Conf().get().isSome()
+      wakuConf.externalDiscoveryConf().get().isSome()
 
 suite "MessagingClientConf - discovery overrides":
   ## The structured entry layers (messaging / channels) build their kernel conf
   ## from mode + MessagingClientConf + preset, so a discovery setting is only
   ## reachable there if it has a field here.
 
-  proc kernelOf(js: string): WakuConf =
+  proc kernelOf(js: string): auto =
     let parsed = parseLogosDeliveryConf(js).valueOr:
       raiseAssert error
-    WakuNodeConf(parsed.kernelConf).toWakuConf().valueOr:
+    WakuNodeConf(parsed.kernelConf).toValidKernelConf().valueOr:
       raiseAssert error
 
   test "channels layer can enable plugin-hosted kademlia":
@@ -482,8 +484,8 @@ suite "MessagingClientConf - discovery overrides":
       """{"entryLayer":"channels","messagingOverrides":{"pluginKadDiscovery":true}}"""
     )
     check:
-      c.externalDiscoveryConf.isSome()
-      c.kademliaDiscoveryConf.isNone()
+      c.externalDiscoveryConf().get().isSome()
+      c.kademliaConf().get().isNone()
 
   test "choosing the plugin switches the in-process backend off under a preset":
     ## The preset enables in-process kademlia. Without the switch in `merge`
@@ -493,16 +495,16 @@ suite "MessagingClientConf - discovery overrides":
          "messagingOverrides":{"pluginKadDiscovery":true}}"""
     )
     check:
-      c.externalDiscoveryConf.isSome()
-      c.kademliaDiscoveryConf.isNone()
+      c.externalDiscoveryConf().get().isSome()
+      c.kademliaConf().get().isNone()
 
   test "channels layer can enable the in-process backend":
     let c = kernelOf(
       """{"entryLayer":"channels","messagingOverrides":{"enableKadDiscovery":true}}"""
     )
     check:
-      c.kademliaDiscoveryConf.isSome()
-      c.externalDiscoveryConf.isNone()
+      c.kademliaConf().get().isSome()
+      c.externalDiscoveryConf().get().isNone()
 
   test "channels layer can turn discv5 off":
     ## Discv5 is on by default and was previously unreachable from this layer.
@@ -511,8 +513,8 @@ suite "MessagingClientConf - discovery overrides":
       """{"entryLayer":"channels","messagingOverrides":{"discv5Discovery":false}}"""
     )
     check:
-      on.discv5Conf.isSome()
-      off.discv5Conf.isNone()
+      on.discv5Conf().get().isSome()
+      off.discv5Conf().get().isNone()
 
   test "a preset that disables discv5 keeps it off in each config shape":
     for js in [
@@ -522,7 +524,7 @@ suite "MessagingClientConf - discovery overrides":
       """{"mode":"Core","preset":"logos.dev","relay":true}""",
     ]:
       checkpoint js
-      check kernelOf(js).discv5Conf.isNone()
+      check kernelOf(js).discv5Conf().get().isNone()
 
   test "an explicit discv5Discovery=true overrides a preset that disables it":
     for js in [
@@ -533,10 +535,13 @@ suite "MessagingClientConf - discovery overrides":
       """{"mode":"Core","preset":"logos.dev","discv5Discovery":true}""",
     ]:
       checkpoint js
-      check kernelOf(js).discv5Conf.isSome()
+      check kernelOf(js).discv5Conf().get().isSome()
 
   test "a preset that enables discv5 keeps it on":
-    check kernelOf("""{"entryLayer":"messaging","preset":"twn"}""").discv5Conf.isSome()
+    check kernelOf("""{"entryLayer":"messaging","preset":"twn"}""")
+      .discv5Conf()
+      .get()
+      .isSome()
 
   test "one pair of interval knobs serves whichever kademlia host runs":
     let overrides =
@@ -550,10 +555,12 @@ suite "MessagingClientConf - discovery overrides":
         overrides & "}}"
     )
     check:
-      plugin.externalDiscoveryConf.get().serviceLookupInterval == chronos.seconds(11)
-      plugin.externalDiscoveryConf.get().randomLookupInterval == chronos.seconds(22)
-      inProcess.kademliaDiscoveryConf.get().serviceLookupInterval == chronos.seconds(11)
-      inProcess.kademliaDiscoveryConf.get().randomLookupInterval == chronos.seconds(22)
+      plugin.externalDiscoveryConf().get().get().serviceLookupInterval ==
+        chronos.seconds(11)
+      plugin.externalDiscoveryConf().get().get().randomLookupInterval ==
+        chronos.seconds(22)
+      inProcess.kademliaConf().get().get().serviceLookupInterval == chronos.seconds(11)
+      inProcess.kademliaConf().get().get().randomLookupInterval == chronos.seconds(22)
 
   test "kebab-case switch names work alongside field names":
     let c = kernelOf(
@@ -561,8 +568,8 @@ suite "MessagingClientConf - discovery overrides":
          "kad-service-lookup-interval":33}}"""
     )
     check:
-      c.externalDiscoveryConf.isSome()
-      c.externalDiscoveryConf.get().serviceLookupInterval == chronos.seconds(33)
+      c.externalDiscoveryConf().get().isSome()
+      c.externalDiscoveryConf().get().get().serviceLookupInterval == chronos.seconds(33)
 
   test "messaging layer reaches them too, with bootstrap nodes":
     let c = kernelOf(
@@ -570,8 +577,8 @@ suite "MessagingClientConf - discovery overrides":
          "messagingOverrides":{"enableKadDiscovery":true,
          "kadBootstrapNodes":["/ip4/1.2.3.4/tcp/60000/p2p/16Uiu2HAm7r91vZXfGsVMLva87nLhEk3Cpnv7VhXqp7mA4MKhC3bu"]}}"""
     )
-    require c.kademliaDiscoveryConf.isSome()
-    check c.kademliaDiscoveryConf.get().bootstrapNodes.len > 0
+    require c.kademliaConf().get().isSome()
+    check c.kademliaConf().get().get().bootstrapNodes.len > 0
 
 suite "WakuNodeConf - edge nodes and kademlia client mode":
   test "a node that serves nothing runs kademlia in client mode":
@@ -585,12 +592,12 @@ suite "WakuNodeConf - edge nodes and kademlia client mode":
     conf.lightpush = Opt.some(false)
     conf.store = Opt.some(false)
 
-    let c = conf.toWakuConf().valueOr:
+    let c = conf.toValidKernelConf().valueOr:
       raiseAssert error
-    require c.kademliaDiscoveryConf.isSome()
+    require c.kademliaConf().get().isSome()
     check:
-      not c.wakuFlags.isServiceNode()
-      c.kademliaDiscoveryConf.get().clientMode
+      not c.wakuFlags().isServiceNode()
+      c.kademliaConf().get().get().clientMode
 
   test "a serving node stays a full kademlia participant":
     var conf = defaultKernelConf().valueOr:
@@ -598,18 +605,18 @@ suite "WakuNodeConf - edge nodes and kademlia client mode":
     conf.enableKadDiscovery = Opt.some(true)
     conf.relay = Opt.some(true)
 
-    let c = conf.toWakuConf().valueOr:
+    let c = conf.toValidKernelConf().valueOr:
       raiseAssert error
-    require c.kademliaDiscoveryConf.isSome()
+    require c.kademliaConf().get().isSome()
     check:
-      c.wakuFlags.isServiceNode()
-      not c.kademliaDiscoveryConf.get().clientMode
+      c.wakuFlags().isServiceNode()
+      not c.kademliaConf().get().get().clientMode
 
 suite "QUIC port defaults":
   proc quicPortOf(conf: WakuNodeConf): Port =
-    let wakuConf = conf.toWakuConf().valueOr:
+    let wakuConf = conf.toValidKernelConf().valueOr:
       raiseAssert error
-    return wakuConf.quicConf.get().port
+    return wakuConf.quicConf().get().port
 
   test "an unset quic port follows the tcp port":
     var conf = defaultKernelConf().valueOr:

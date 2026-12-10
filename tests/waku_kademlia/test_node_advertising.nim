@@ -15,7 +15,7 @@ import
     waku_kademlia, service_discovery, self_advertisement, delivery_advert,
     peer_discovery_interface,
   ],
-  logos_delivery/waku/[factory/waku_conf, waku_enr/capabilities],
+  logos_delivery/waku/[factory/kernel_resolve, waku_enr/capabilities],
   tools/confutils/cli_args,
   ../testlib/[wakucore, wakunode, testasync]
 import logos_delivery/conf/adaptors/node_conf_adaptor
@@ -187,19 +187,20 @@ suite "Waku Kademlia node advertising":
       )
     ).isOkOr:
       raiseAssert "Failed to mount mix: " & $error
-    let conf = defaultKernelConf().expect("kernel conf").toWakuConf().expect("conf")
-    conf.wakuFlags = CapabilitiesBitfield.init(relay = true, mix = true)
-    conf.mixConf = Opt.some(MixConf())
+    let conf =
+      defaultKernelConf().expect("kernel conf").toValidKernelConf().expect("conf")
+    let flags = CapabilitiesBitfield.init(relay = true, mix = true)
     let shards = @[0'u16]
     let provided = GetSelfAdvert.provideIt(node.advertCtx):
-      return ok(deliveryAdvertPart(conf, shards))
+      return ok(deliveryAdvertPart(conf.networkConf.clusterId, flags, shards))
     node.keepAdvertProvider(provided.expect("provides the delivery part"))
     (await node.mountRelay()).isOkOr:
       raiseAssert "Failed to mount relay: " & $error
     await node.start()
     await node.startRecordAdvertising()
     let delivery = ServiceInfo(
-      id: LogosDeliveryServiceId, data: Opt.some(selfAdvertisementData(conf, shards))
+      id: LogosDeliveryServiceId,
+      data: Opt.some(selfAdvertisementData(conf.networkConf.clusterId, flags, shards)),
     )
     checkUntilTimeout:
       node.isAdvertised(delivery)
@@ -227,12 +228,12 @@ suite "Waku Kademlia node advertising":
       )
     ).isOkOr:
       raiseAssert "Failed to mount mix: " & $error
-    let conf = defaultKernelConf().expect("kernel conf").toWakuConf().expect("conf")
-    conf.wakuFlags = CapabilitiesBitfield.init(relay = true, mix = true)
-    conf.mixConf = Opt.some(MixConf())
+    let conf =
+      defaultKernelConf().expect("kernel conf").toValidKernelConf().expect("conf")
+    let flags = CapabilitiesBitfield.init(relay = true, mix = true)
     let shards = @[0'u16]
     let provided = GetSelfAdvert.provideIt(node.advertCtx):
-      return ok(deliveryAdvertPart(conf, shards))
+      return ok(deliveryAdvertPart(conf.networkConf.clusterId, flags, shards))
     node.keepAdvertProvider(provided.expect("provides the delivery part"))
     (await node.mountRelay()).isOkOr:
       raiseAssert "Failed to mount relay: " & $error
@@ -241,7 +242,8 @@ suite "Waku Kademlia node advertising":
       await node.stop()
     await node.startRecordAdvertising()
     let delivery = ServiceInfo(
-      id: LogosDeliveryServiceId, data: Opt.some(selfAdvertisementData(conf, shards))
+      id: LogosDeliveryServiceId,
+      data: Opt.some(selfAdvertisementData(conf.networkConf.clusterId, flags, shards)),
     )
     checkUntilTimeout:
       node.isAdvertised(delivery)
@@ -262,7 +264,7 @@ suite "Waku Kademlia node advertising":
         node.publishedServices().mapIt(
           DiscoveredService(id: it.id, data: it.data.get(@[]))
         ),
-        conf.clusterId,
+        conf.networkConf.clusterId,
       ).kind != MixHopEligibilityKind.Admit
       node.publishedServices().allIt(it.id != MixProtocolID)
 
@@ -298,12 +300,12 @@ suite "Waku Kademlia node advertising":
             return err("no backend in this test"),
         )
         .expect("a valid Mix RLN config")
-    let conf = defaultKernelConf().expect("kernel conf").toWakuConf().expect("conf")
-    conf.wakuFlags = CapabilitiesBitfield.init(relay = true, mix = true)
-    conf.mixConf = Opt.some(MixConf())
+    let conf =
+      defaultKernelConf().expect("kernel conf").toValidKernelConf().expect("conf")
+    let flags = CapabilitiesBitfield.init(relay = true, mix = true)
     let shards = @[0'u16]
     let provided = GetSelfAdvert.provideIt(node.advertCtx):
-      return ok(deliveryAdvertPart(conf, shards))
+      return ok(deliveryAdvertPart(conf.networkConf.clusterId, flags, shards))
     node.keepAdvertProvider(provided.expect("provides the delivery part"))
     (await node.mountRelay()).isOkOr:
       raiseAssert "Failed to mount relay: " & $error
@@ -409,9 +411,11 @@ suite "Waku Kademlia node advertising":
     ## one with the new addresses.
     let service = ServiceInfo(id: "/test/service/1.0.0", data: Opt.none(seq[byte]))
     let node = newAdvertisingNode(parseIpAddress("127.0.0.1"), service)
-    let conf = defaultKernelConf().expect("kernel conf").toWakuConf().expect("conf")
+    let conf =
+      defaultKernelConf().expect("kernel conf").toValidKernelConf().expect("conf")
+    let flags = conf.wakuFlags()
     let provided = GetSelfAdvert.provideIt(node.advertCtx):
-      return ok(deliveryAdvertPart(conf, @[0'u16]))
+      return ok(deliveryAdvertPart(conf.networkConf.clusterId, flags, @[0'u16]))
     node.keepAdvertProvider(provided.expect("provides the delivery part"))
     await node.start()
     defer:
@@ -435,13 +439,15 @@ suite "Waku Kademlia node advertising":
     ## record. A record with two delivery parts is not advertised at all.
     let service = ServiceInfo(id: "/test/service/1.0.0", data: Opt.none(seq[byte]))
     let node = newAdvertisingNode(parseIpAddress("127.0.0.1"), service)
-    let conf = defaultKernelConf().expect("kernel conf").toWakuConf().expect("conf")
+    let conf =
+      defaultKernelConf().expect("kernel conf").toValidKernelConf().expect("conf")
+    let flags = conf.wakuFlags()
     let foreign = GetSelfAdvert.provideIt(node.brokerCtx):
-      return ok(deliveryAdvertPart(conf, @[7'u16]))
+      return ok(deliveryAdvertPart(conf.networkConf.clusterId, flags, @[7'u16]))
     defer:
       GetSelfAdvert.removeProvider(node.brokerCtx, foreign.expect("provides"))
     let provided = GetSelfAdvert.provideIt(node.advertCtx):
-      return ok(deliveryAdvertPart(conf, @[0'u16]))
+      return ok(deliveryAdvertPart(conf.networkConf.clusterId, flags, @[0'u16]))
     node.keepAdvertProvider(provided.expect("provides the delivery part"))
     await node.start()
     defer:
@@ -450,6 +456,7 @@ suite "Waku Kademlia node advertising":
     check node.isAdvertised(
       ServiceInfo(
         id: LogosDeliveryServiceId,
-        data: Opt.some(selfAdvertisementData(conf, @[0'u16])),
+        data:
+          Opt.some(selfAdvertisementData(conf.networkConf.clusterId, flags, @[0'u16])),
       )
     )

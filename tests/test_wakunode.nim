@@ -327,7 +327,9 @@ suite "WakuNode":
       domainName = "status.im"
 
     let resolvedIp = (
-      await dnsResolve(domainName, defaultTestWakuConf().dnsAddrsNameServers)
+      await dnsResolve(
+        domainName, defaultTestKernelConf().nodeConf.transport.dnsNameServers
+      )
     ).valueOr:
       raiseAssert "DNS resolution failed: " & error
     # A dns4 name must give an IPv4 answer whatever the host's address ordering.

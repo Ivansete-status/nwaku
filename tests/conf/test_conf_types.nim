@@ -2,6 +2,8 @@
 
 import results, testutils/unittests
 import logos_delivery/conf/conf, logos_delivery/api/conf/messaging_conf
+import
+  logos_delivery/waku/factory/kernel_resolve, logos_delivery/waku/waku_enr/capabilities
 
 suite "Config types - protocol sets":
   test "edge runs no service":
@@ -70,19 +72,19 @@ suite "Config types - KernelConf.init":
     check KernelConf.init(NetworkConf(), protocols, NodeConf()).isErr()
 
 suite "Config types - adaptors":
-  test "a KernelConf builds a WakuConf":
+  test "the kernel derives what it mounts from a KernelConf":
     let net = NetworkConf.preset("logos.test").valueOr:
       raiseAssert error
     let kernel = KernelConf.init(net, ProtocolsConf.storeNode(), NodeConf()).valueOr:
       raiseAssert error
-    let conf = kernel.toWakuConf().valueOr:
-      raiseAssert error
+    let flags = kernel.wakuFlags()
     check:
-      conf.clusterId == 2
-      conf.relay
-      conf.storeServiceConf.isSome()
-      conf.storeServiceConf.get().storeSyncConf.isSome()
-      conf.mixConf.isNone()
+      kernel.validateKernel().isOk()
+      kernel.networkConf.clusterId == 2
+      flags.supportsCapability(Capabilities.Relay)
+      flags.supportsCapability(Capabilities.Store)
+      flags.supportsCapability(Capabilities.Sync)
+      not flags.supportsCapability(Capabilities.Mix)
 
   test "messaging conf from MessagingClientConf":
     let m = MessagingClientConf(

@@ -460,8 +460,8 @@ suite "Health Monitor - events":
     # solely to satisfy Waku's {.requiresInit.} fields.
     let waku = Waku(
       node: nodeA,
-      conf: defaultTestWakuConf(),
-      stateInfo: WakuStateInfo.init(nodeA, defaultTestWakuConf()),
+      conf: defaultTestKernelConf(),
+      stateInfo: WakuStateInfo.init(nodeA, defaultTestKernelConf()),
     )
     let ds = MessagingClient.new(waku, MessagingConf(reliability: false)).expect(
         "Failed to create MessagingClient"
@@ -573,8 +573,8 @@ suite "Health Monitor - events":
     # solely to satisfy Waku's {.requiresInit.} fields.
     let waku = Waku(
       node: nodeA,
-      conf: defaultTestWakuConf(),
-      stateInfo: WakuStateInfo.init(nodeA, defaultTestWakuConf()),
+      conf: defaultTestKernelConf(),
+      stateInfo: WakuStateInfo.init(nodeA, defaultTestKernelConf()),
     )
     let ds = MessagingClient.new(waku, MessagingConf(reliability: false)).expect(
         "Failed to create MessagingClient"

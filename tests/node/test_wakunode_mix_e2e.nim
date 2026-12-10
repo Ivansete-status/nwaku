@@ -453,7 +453,7 @@ suite "Waku Mix - end to end transport":
     # and empty the pool.
     var nodeConf = defaultTestWakuNodeConf()
     nodeConf.clusterId = Opt.some(DefaultClusterId)
-    let conf = nodeConf.toWakuConf().valueOr:
+    let conf = nodeConf.toValidKernelConf().valueOr:
       raiseAssert error
     # The sender gets its own `BrokerContext`, the scope of its event listeners.
     # So the relay events of the other test nodes do not reach its send service.

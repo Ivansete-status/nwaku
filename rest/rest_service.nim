@@ -18,6 +18,7 @@ import
   logos_delivery/logos_delivery,
   rest/rest_server_conf,
   logos_delivery/waku/waku,
+  logos_delivery/waku/factory/kernel_resolve,
   logos_delivery/waku/waku_node,
   logos_delivery/waku/node/health_monitor,
   logos_delivery/waku/discovery/waku_discv5,
@@ -263,19 +264,18 @@ proc new*(T: type RestService): T =
 proc start*(self: RestService, node: LogosDelivery): Result[void, string] =
   ## Starts the HTTP server with the health route. No-op when REST is disabled
   ## in the node's configuration.
-  if node.waku.conf.restServerConf.isNone() or not self.server.isNil():
+  var restServerConf = node.waku.conf.restServerConf()
+  if restServerConf.isNone() or not self.server.isNil():
     return ok()
 
   let waku = node.waku
-  let server = startRestServerEssentials(
-    waku.healthMonitor, waku.conf.restServerConf.get()
-  ).valueOr:
+  # Port 0 resolves on bind; a restart reuses the port bound the first time.
+  if waku.node.ports.rest != 0:
+    restServerConf.get().port = Port(waku.node.ports.rest)
+  let server = startRestServerEssentials(waku.healthMonitor, restServerConf.get()).valueOr:
     return err("could not start the essential REST server: " & error)
 
-  # Port 0 resolves on bind; keep the bound port so a restart reuses it.
-  let boundPort = server.httpServer.address.port
-  waku.node.ports.rest = boundPort.uint16
-  waku.conf.restServerConf.get().port = boundPort
+  waku.node.ports.rest = server.httpServer.address.port.uint16
   self.server = server
   return ok()
 
@@ -289,7 +289,7 @@ proc mountMessaging(self: RestService, node: LogosDelivery): Result[void, string
     )
     return ok()
 
-  let capacity = int(node.waku.conf.restServerConf.get().messagingCacheCapacity)
+  let capacity = int(node.waku.conf.nodeConf.rest.messagingCacheCapacity)
   self.messagingEvents =
     MessagingRestEvents.new(MessagingEventCache.new(maxReceived = capacity))
   var router = self.server.router
@@ -310,19 +310,20 @@ proc mount*(self: RestService, node: LogosDelivery): Result[void, string] =
   let conf = waku.conf
   let firstMount = self.relayCache.isNil()
   if firstMount:
-    self.relayCache =
-      MessageCache.init(int(conf.restServerConf.get().relayCacheCapacity))
+    self.relayCache = MessageCache.init(int(conf.nodeConf.rest.relayCacheCapacity))
     self.filterCache = MessageCache.init()
+  let subscribeShards = conf.subscribeShards().valueOr:
+    return err("could not resolve the subscribed shards: " & error)
   installKernelRoutes(
     self.server,
     waku.node,
     waku.wakuDiscv5,
-    conf.restServerConf.get(),
-    conf.relay,
-    conf.lightPush,
-    conf.clusterId,
-    conf.subscribeShards,
-    conf.contentTopics,
+    conf.restServerConf().get(),
+    conf.protocolsConf.relay,
+    conf.lightPushService(),
+    conf.networkConf.clusterId,
+    subscribeShards,
+    conf.nodeConf.subscriptions.contentTopics,
     self.relayCache,
     self.filterCache,
     withFilterPushHandler = firstMount,

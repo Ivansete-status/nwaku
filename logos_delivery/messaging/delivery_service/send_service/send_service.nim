@@ -644,7 +644,7 @@ proc checkSize(self: SendService, task: DeliveryTask): Result[void, SendError] =
       )
     )
   let size = sized.encode().len
-  let limit = int(self.waku.conf.maxMessageSizeBytes)
+  let limit = int(self.waku.conf.networkConf.maxMessageSizeBytes)
   if limit > 0 and size > limit:
     return err(
       refuse(

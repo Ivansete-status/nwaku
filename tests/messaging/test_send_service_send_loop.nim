@@ -10,7 +10,7 @@ import
   logos_delivery/waku/rln/[rln_api, rln_plugin],
   logos_delivery/api/types,
   logos_delivery/api/events/[kernel_events, messaging_client_events],
-  logos_delivery/waku/factory/waku_conf,
+  logos_delivery/waku/factory/kernel_resolve,
   logos_delivery/messaging/rate_limit_manager/rate_limit_manager,
   logos_delivery/messaging/delivery_service/send_service/
     [send_service {.all.}, send_processor, delivery_task]
@@ -321,8 +321,8 @@ type SendOnErrorHook = ref object
   results: seq[Result[WakuMessageHash, SendError]]
   done: Future[void]
 
-proc testConf(): WakuConf =
-  defaultTestWakuNodeConf().toWakuConf().valueOr:
+proc testConf(): KernelConf =
+  defaultTestWakuNodeConf().toValidKernelConf().valueOr:
     raiseAssert error
 
 proc fixedEpochQuota(epoch: ref uint64, userMessageLimit: uint64): QuotaProvider =
