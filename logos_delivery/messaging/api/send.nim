@@ -5,7 +5,7 @@ import logos_delivery/api/types
 import logos_delivery/api/events/messaging_client_events
 import logos_delivery/messaging/messaging_client
 import logos_delivery/waku/waku
-import logos_delivery/waku/api/publish
+import logos_delivery/waku/api/[publish, capabilities]
 import logos_delivery/waku/api/peer_manager
 import logos_delivery/messaging/delivery_service/send_service
 import logos_delivery/messaging/delivery_service/send_service/delivery_task
@@ -16,8 +16,10 @@ proc canReachPeer(self: MessagingClient, pubsubTopic: PubsubTopic): bool =
   ## so an edge whose only peer is its lightpush service peer gets its first
   ## connection from a send.
   return
-    self.waku.hasConnectedPeer() or
-    (self.waku.hasLightpush() and self.waku.lightpushPeerAvailable(pubsubTopic))
+    self.waku.hasConnectedPeer() or (
+      self.waku.capabilities().lightpushClient and
+      self.waku.lightpushPeerAvailable(pubsubTopic)
+    )
 
 proc send*(
     self: MessagingClient, envelope: MessageEnvelope

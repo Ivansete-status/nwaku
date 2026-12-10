@@ -8,7 +8,7 @@ import
   logos_delivery/waku/waku_node,
   logos_delivery/waku/waku_store,
   logos_delivery/waku/node/peer_manager,
-  logos_delivery/waku/api/store,
+  logos_delivery/waku/api/capabilities,
   logos_delivery/waku/waku_core,
   logos_delivery/api/types,
   logos_delivery/waku/factory/waku_conf,
@@ -78,9 +78,9 @@ suite "SendService - store validation and mix":
     return task
 
   asyncTest "the store client is mounted even on a node that serves no store":
-    ## `checkStoreForMessages` is `preferP2PReliability and isStoreMounted()`,
+    ## `checkStoreForMessages` is `preferP2PReliability and capabilities().storeClient`,
     ## and every node mounts the store client, so reliability alone decides.
-    check waku.isStoreMounted()
+    check waku.capabilities().storeClient
 
   asyncTest "a plainly propagated message is confirmed against a store node":
     check service(reliability = true).awaitsStoreValidation(

@@ -463,9 +463,9 @@ suite "Health Monitor - events":
       conf: defaultTestWakuConf(),
       stateInfo: WakuStateInfo.init(nodeA, defaultTestWakuConf()),
     )
-    let ds = MessagingClient
-      .new(MessagingClientConf(reliabilityEnabled: Opt.some(false)), waku)
-      .expect("Failed to create MessagingClient")
+    let ds = MessagingClient.new(waku, MessagingConf(reliability: false)).expect(
+        "Failed to create MessagingClient"
+      )
     ds.start().expect("Failed to start MessagingClient")
 
     let monitorA = NodeHealthMonitor.new(nodeA)
@@ -576,9 +576,9 @@ suite "Health Monitor - events":
       conf: defaultTestWakuConf(),
       stateInfo: WakuStateInfo.init(nodeA, defaultTestWakuConf()),
     )
-    let ds = MessagingClient
-      .new(MessagingClientConf(reliabilityEnabled: Opt.some(false)), waku)
-      .expect("Failed to create MessagingClient")
+    let ds = MessagingClient.new(waku, MessagingConf(reliability: false)).expect(
+        "Failed to create MessagingClient"
+      )
     ds.start().expect("Failed to start MessagingClient")
     let subMgr = nodeA.subscriptionManager
 
@@ -1068,7 +1068,7 @@ suite "Health Monitor - mix readiness":
       await nodeA.start()
 
     let monitorA = NodeHealthMonitor.new(nodeA)
-    monitorA.adjustConnectionStatus = requireMixReady
+    monitorA.mixRequired = true
 
     var
       lastStatus = ConnectionStatus.Disconnected
@@ -1145,7 +1145,7 @@ suite "Health Monitor - mix readiness":
       nodeA.addMixPeer(64000 + i, lightpush = true)
 
     let monitorA = NodeHealthMonitor.new(nodeA)
-    monitorA.adjustConnectionStatus = requireMixReady
+    monitorA.mixRequired = true
 
     var
       lastStatus = ConnectionStatus.Disconnected
@@ -1218,7 +1218,7 @@ suite "Health Monitor - mix readiness":
       await nodeA.start()
 
     let monitorA = NodeHealthMonitor.new(nodeA)
-    monitorA.adjustConnectionStatus = requireMixReady
+    monitorA.mixRequired = true
 
     var
       lastStatus = ConnectionStatus.Disconnected
@@ -1293,7 +1293,7 @@ suite "Health Monitor - mix readiness":
       await nodeA.start()
 
     let monitorA = NodeHealthMonitor.new(nodeA)
-    monitorA.adjustConnectionStatus = requireMixReady
+    monitorA.mixRequired = true
 
     var
       lastStatus = ConnectionStatus.Disconnected
@@ -1381,7 +1381,7 @@ suite "Health Monitor - mix readiness":
       nodeA.addMixPeer(63000 + i)
 
     let monitorA = NodeHealthMonitor.new(nodeA)
-    monitorA.adjustConnectionStatus = requireMixReady
+    monitorA.mixRequired = true
 
     var
       lastStatus = ConnectionStatus.Disconnected

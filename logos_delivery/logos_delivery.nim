@@ -92,13 +92,15 @@ proc buildLogosDeliveryStack(
     appCallbacks: AppCallbacks,
 ): Future[Result[LogosDelivery, string]] {.async.} =
   ## Mounts each layer iff its config object is given.
+  let messaging = messagingConf.map(toMessagingConf)
+  wakuConf.mixRequired =
+    messaging.isSome() and messaging.get().anonymityLevel == AnonymityLevel.Required
   let waku = (await Waku.new(wakuConf, appCallbacks)).valueOr:
     return err("failed to create Waku: " & error)
 
   let messagingClient =
-    if messagingConf.isSome():
-      let clientConf = messagingConf.get().toMessagingConf().toMessagingClientConf()
-      MessagingClient.new(clientConf, waku).valueOr:
+    if messaging.isSome():
+      MessagingClient.new(waku, messaging.get()).valueOr:
         return err("failed to create MessagingClient: " & error)
     else:
       nil

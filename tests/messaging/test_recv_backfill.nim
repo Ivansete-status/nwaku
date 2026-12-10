@@ -440,20 +440,15 @@ suite "Receive backfill":
     check deleteTopicRecordPersistenceOp(tooLong).len == 0
 
   test "settings: defaults, range checks, JSON":
-    let defaults = BackfillState.init(MessagingClientConf()).get()
+    let defaults = BackfillState.init(MessagingConf()).get()
     check defaults.enabled and defaults.queryTimeout == chronos.seconds(10)
     let custom = BackfillState
-      .init(
-        MessagingClientConf(
-          backfillEnabled: Opt.some(false),
-          backfillRequestTimeoutSeconds: Opt.some(300'i64),
-        )
-      )
+      .init(MessagingConf(backfill: false, backfillRequestTimeoutSec: 300'i64))
       .get()
     check not custom.enabled and custom.queryTimeout == chronos.minutes(5)
     for bad in [
-      MessagingClientConf(backfillRequestTimeoutSeconds: Opt.some(0'i64)),
-      MessagingClientConf(backfillRequestTimeoutSeconds: Opt.some(301'i64)),
+      MessagingConf(backfillRequestTimeoutSec: 0'i64),
+      MessagingConf(backfillRequestTimeoutSec: 301'i64),
     ]:
       check BackfillState.init(bad).isErr()
     let parsed = parseLogosDeliveryConf(

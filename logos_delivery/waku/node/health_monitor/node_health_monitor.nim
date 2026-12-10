@@ -39,11 +39,6 @@ import
 # if not called, the outcome of randomization procedures will be the same in every run
 random.randomize()
 
-type ConnectionStatusAdjuster* = proc(
-  status: ConnectionStatus, protocols: seq[ProtocolHealth]
-): ConnectionStatus {.gcsafe, raises: [].}
-  # Allows an upper layer to adjust the computed connection status based on additional criteria.
-
 type NodeHealthMonitor* = ref object
   nodeHealth: HealthStatus
   node: WakuNode
@@ -67,8 +62,8 @@ type NodeHealthMonitor* = ref object
   eventLoopLagExceeded: bool
     ## set to true when the chronos event loop lag exceeds the severe threshold,
     ## causing the node health to be reported as EVENT_LOOP_LAGGING until lag recovers.
-  adjustConnectionStatus*: ConnectionStatusAdjuster
-    ## lets an upper layer tighten the computed status; set before start
+  mixRequired*: bool
+    ## No plain send path: without a ready mix the node is `Disconnected`.
 
 proc publishProtocolHealth(hm: NodeHealthMonitor, protocols: seq[ProtocolHealth]) =
   ## Stores the records of one pass. Emits `EventProtocolHealthChange` for
@@ -477,6 +472,14 @@ proc calculateConnectionState*(
 
   return ConnectionStatus.PartiallyConnected
 
+func requireMixReady*(
+    status: ConnectionStatus, protocols: seq[ProtocolHealth]
+): ConnectionStatus =
+  ## `Required` has no plain fallback, so without mix nothing can be sent.
+  if protocols.anyIt(it.protocol == $MixProtocol and it.health == HealthStatus.READY):
+    return status
+  return ConnectionStatus.Disconnected
+
 proc calculateConnectionState*(hm: NodeHealthMonitor): ConnectionStatus =
   let dLow =
     if isNil(hm.node.wakuRelay):
@@ -484,9 +487,9 @@ proc calculateConnectionState*(hm: NodeHealthMonitor): ConnectionStatus =
     else:
       Opt.some(hm.node.wakuRelay.parameters.dLow)
   let status = calculateConnectionState(hm.cachedProtocols, hm.strength, dLow)
-  if hm.adjustConnectionStatus.isNil():
-    return status
-  return hm.adjustConnectionStatus(status, hm.cachedProtocols)
+  if hm.mixRequired:
+    return requireMixReady(status, hm.cachedProtocols)
+  return status
 
 proc getNodeHealthReport*(hm: NodeHealthMonitor): Future[HealthReport] {.async.} =
   ## Get a HealthReport that includes all protocols
@@ -819,7 +822,10 @@ proc stopHealthMonitor*(hm: NodeHealthMonitor) {.async.} =
     hm.node.wakuRelay.removeObserver(hm.relayObserver)
 
 proc new*(
-    T: type NodeHealthMonitor, node: WakuNode, dnsNameServers: seq[IpAddress] = @[]
+    T: type NodeHealthMonitor,
+    node: WakuNode,
+    dnsNameServers: seq[IpAddress] = @[],
+    mixRequired = false,
 ): T =
   let om = OnlineMonitor.init(dnsNameServers)
   om.setPeerStoreToOnlineMonitor(node.switch.peerStore)
@@ -830,6 +836,7 @@ proc new*(
     onlineMonitor: om,
     connectionStatus: ConnectionStatus.Disconnected,
     strength: initTable[WakuProtocol, int](),
+    mixRequired: mixRequired,
   )
   # Mix peers are learnt from discovery without any peer event, so without this
   # a filled (or drained) pool would wait for an unrelated trigger to show up.

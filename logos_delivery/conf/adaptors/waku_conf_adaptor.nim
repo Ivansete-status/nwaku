@@ -545,6 +545,7 @@ proc toWakuConf*(
     peerExchangeDiscovery: true,
     presetStoreNodes: net.storeNodes,
     presetMix: net.mix.enabled,
+    mixRequired: false,
     configuredStoreNodesOnly: p.store.configuredStoreNodesOnly,
     remoteStoreNode: optString(p.store.storeNode),
     remoteLightPushNode: optString(p.lightpush.lightpushNode),

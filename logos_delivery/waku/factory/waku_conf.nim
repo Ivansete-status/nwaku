@@ -178,6 +178,8 @@ type WakuConf* {.requiresInit.} = ref object
   presetStoreNodes*: seq[string]
     ## The multiaddrs of the store nodes of the network preset.
   presetMix*: bool ## The network preset runs Mix (`NetworkPresetConf.mix`).
+  mixRequired*: bool
+    ## Messages go over Mix only: the connection status needs a ready Mix.
   configuredStoreNodesOnly*: bool
     ## Query only `presetStoreNodes` and `remoteStoreNode`, never discovered store peers.
   remoteStoreNode*: Opt[string]
