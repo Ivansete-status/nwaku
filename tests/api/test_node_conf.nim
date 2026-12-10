@@ -9,6 +9,7 @@ import
   logos_delivery/waku/factory/waku_conf,
   logos_delivery/waku/factory/conf_builder/kademlia_discovery_conf_builder,
   logos_delivery/waku/factory/networks_config
+import logos_delivery/conf/adaptors/node_conf_adaptor
 
 suite "WakuNodeConf - preset integration":
   test "TWN preset applies TheWakuNetworkConf":

@@ -1,7 +1,8 @@
 {.used.}
 
-## A `WakuNodeConf` gives the same `WakuConf` on the old path, `toWakuConf`,
-## and through `KernelConf`, for each preset, mode and set of flags.
+## A `WakuNodeConf` gives the same `WakuConf` through the builder
+## (`toWakuConfViaBuilder`) and through `KernelConf` (`toWakuConf`), for each
+## preset, mode and set of flags.
 
 import std/[net, strutils, tables, typetraits], results, testutils/unittests
 import chronos/timer, libp2p/[multiaddress, peerid], libp2p/crypto/[crypto, secp]
@@ -253,8 +254,8 @@ suite "Config equivalence: WakuNodeConf to WakuConf, old and new path":
         test preset & " " & $mode & " " & flags.name:
           var n = baseConf(preset, mode, key)
           flags.apply(n)
-          let oldConf = n.toWakuConf()
-          let newConf = n.toWakuConfViaKernelConf()
+          let oldConf = n.toWakuConfViaBuilder()
+          let newConf = n.toWakuConf()
           check oldConf.isOk() == newConf.isOk()
           if oldConf.isOk() and newConf.isOk():
             let diffs = diff(oldConf.get(), newConf.get())

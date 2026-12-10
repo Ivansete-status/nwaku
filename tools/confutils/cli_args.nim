@@ -1299,7 +1299,9 @@ proc logConfigWarnings*(n: WakuNodeConf, conf: WakuConf) =
   for msg in ignoredFlagWarnings(n, defaults, conf):
     warn "configuration flag ignored", detail = msg
 
-proc toWakuConf*(n: WakuNodeConf): ConfResult[WakuConf] =
+proc toWakuConfViaBuilder*(n: WakuNodeConf): ConfResult[WakuConf] =
+  ## The `WakuConfBuilder` path, kept as the reference of the equivalence test
+  ## until the builder is removed.
   var b = WakuConfBuilder.init()
 
   let networkPresetConf = toNetworkPresetConf(n.preset, n.clusterId).valueOr:
