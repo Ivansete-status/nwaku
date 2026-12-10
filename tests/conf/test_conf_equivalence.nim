@@ -3,8 +3,15 @@
 ## A `WakuNodeConf` gives the same `WakuConf` on the old path, `toWakuConf`,
 ## and through `KernelConf`, for each preset, mode and set of flags.
 
-import std/[strutils, typetraits], results, testutils/unittests
-import libp2p/crypto/crypto
+import
+  std/[net, options, sequtils, strutils, tables, typetraits],
+  results,
+  testutils/unittests
+import
+  chronos/timer,
+  libp2p/[multiaddress, peerid],
+  libp2p/crypto/[crypto, secp],
+  nimcrypto/sha2
 import
   tools/confutils/cli_args,
   logos_delivery/waku/factory/waku_conf,
@@ -232,6 +239,84 @@ proc diff(a, b: WakuConf): seq[string] =
         diffs.add(name & ": " & $x & " != " & $y)
   return diffs
 
+proc canon[T](x: T): string =
+  ## `x` as text built from its fields, so that no `$` overload in scope (each
+  ## test aggregate imports others) changes the fingerprint.
+  when T is Duration:
+    return $x.nanoseconds & "ns"
+  elif T is string:
+    return "\"" & x & "\""
+  elif T is (bool or SomeInteger or SomeFloat or enum or char):
+    return $x
+  elif T is (IpAddress or MultiAddress or PeerId):
+    return $x
+  elif T is crypto.PrivateKey:
+    return "key:" & x.getRawBytes().expect("a raw key").mapIt($it).join(",")
+  elif T is distinct:
+    return canon(distinctBase(x))
+  elif T is Opt:
+    return (if x.isSome(): "some(" & canon(x.get()) & ")" else: "none")
+  elif T is Option:
+    return (if x.isSome(): "some(" & canon(x.get()) & ")" else: "none")
+  elif T is (seq or array):
+    var items: seq[string]
+    for item in x:
+      items.add(canon(item))
+    return "[" & items.join(", ") & "]"
+  elif T is Table:
+    var entries: seq[string]
+    for k, v in x.pairs:
+      entries.add(canon(k) & ": " & canon(v))
+    return "{" & entries.join(", ") & "}"
+  elif T is ref:
+    return (if x.isNil(): "nil" else: canon(x[]))
+  elif T is (object or tuple):
+    var fields: seq[string]
+    for name, field in fieldPairs(x):
+      fields.add(name & ": " & canon(field))
+    return "(" & fields.join(", ") & ")"
+  else:
+    {.error: "no canonical text for: " & $T.}
+
+proc kademliaText(a: Opt[KademliaDiscoveryConf]): string =
+  ## Only the fields that the config sets; the others hold callbacks.
+  if a.isNone():
+    return "none"
+  let x = a.get()
+  return [
+    canon(x.clusterId),
+    canon(x.bootstrapNodes),
+    canon(x.randomLookupInterval),
+    canon(x.serviceLookupInterval),
+    canon(x.clientMode),
+    canon(x.xprPublishing),
+  ].join(" ")
+
+proc canonical(conf: WakuConf): string =
+  ## Every field of `conf` as text, so that a hash of it pins the whole config.
+  var parts: seq[string]
+  for name, x in fieldPairs(conf[]):
+    when name == "kademliaDiscoveryConf":
+      parts.add(name & "=" & kademliaText(x))
+    else:
+      parts.add(name & "=" & canon(x))
+  return parts.join("\n")
+
+proc fingerprint(conf: Result[WakuConf, string]): string =
+  if conf.isErr():
+    return "err"
+  return $sha256.digest(canonical(conf.get()))
+
+proc loadGolden(): Table[string, string] =
+  ## `<case>|<fingerprint>` lines, written by the old builder path.
+  const text = staticRead("waku_conf_golden.txt")
+  var golden: Table[string, string]
+  for line in text.splitLines():
+    let parts = line.split('|')
+    if parts.len == 2:
+      golden[parts[0]] = parts[1]
+  return golden
+
 proc baseConf(preset: string, mode: LogosDeliveryMode, key: PrivateKey): WakuNodeConf =
   ## The kernel config the library builds for `mode` and `preset`.
   var n = defaultKernelConf(ModeProtocolFlags()).valueOr:
@@ -243,9 +328,10 @@ proc baseConf(preset: string, mode: LogosDeliveryMode, key: PrivateKey): WakuNod
   return n
 
 suite "Config equivalence: WakuNodeConf to WakuConf, old and new path":
-  let rng = crypto.newRng()
-  let key = PrivateKey.random(Secp256k1, rng).valueOr:
-    raiseAssert $error
+  let key = PrivateKey(
+    scheme: Secp256k1, skkey: SkPrivateKey.init(repeat("11", 32)).expect("a valid key")
+  )
+  let golden = loadGolden()
 
   for preset in ["", "twn", "logos.dev", "logos.test", "status.prod"]:
     for mode in [LogosDeliveryMode.Edge, LogosDeliveryMode.Core]:
@@ -253,8 +339,12 @@ suite "Config equivalence: WakuNodeConf to WakuConf, old and new path":
         test preset & " " & $mode & " " & flags.name:
           var n = baseConf(preset, mode, key)
           flags.apply(n)
+          let name = preset & " " & $mode & " " & flags.name
           let oldConf = n.toWakuConf()
           let newConf = n.toWakuConfViaKernelConf()
+          when defined(writeGolden):
+            echo "GOLDEN|", name, "|", fingerprint(oldConf)
+          check golden.getOrDefault(name) == fingerprint(newConf)
           check oldConf.isOk() == newConf.isOk()
           if oldConf.isOk() and newConf.isOk():
             let diffs = diff(oldConf.get(), newConf.get())
