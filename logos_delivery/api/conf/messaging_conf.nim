@@ -9,10 +9,6 @@ import logos_delivery/messaging/rate_limit_manager/rate_limit_config
 
 export kernel_conf, rate_limit_config
 
-# `LogosDeliveryMode` and `EntryLayer` are defined in the leaf module `modes`, so
-# that they can appear on `LogosDeliveryNodeConf` in `cli_args`. `kernel_conf`
-# re-exports them here.
-
 type MessagingClientConf* = object
   clusterId* {.name: "cluster-id".}: Opt[uint16] ## Network cluster id.
   numShardsInCluster* {.name: "num-shards-in-network".}: Opt[uint16]
@@ -147,121 +143,71 @@ type MessagingClientConf* = object
   backfillRequestTimeoutSeconds* {.name: "backfill-request-timeout-seconds".}:
     Opt[int64] ## Timeout of one Store query, in seconds (default 10, 1 .. 300).
 
-proc toWakuNodeConf*(
+proc toKernelFlags*(
     self: MessagingClientConf, mode: LogosDeliveryMode, preset = ""
-): ConfResult[WakuNodeConf] =
-  ## Mode sets the protocol flags; set fields map to their kernel counterpart.
-  var conf = ?defaultKernelConf(modeFlags = ModeProtocolFlags())
-  conf.preset = preset
-  applyMode(conf, mode)
-
-  if self.store.isSome():
-    conf.store = self.store
-  if self.storeMessageDbUrl.isSome():
-    conf.storeMessageDbUrl = self.storeMessageDbUrl.get()
-  if self.storeMessageRetentionPolicy.isSome():
-    conf.storeMessageRetentionPolicy = self.storeMessageRetentionPolicy.get()
-  if self.storeMaxNumDbConnections.isSome():
-    conf.storeMaxNumDbConnections = self.storeMaxNumDbConnections.get()
-  if self.storenode.isSome():
-    conf.storenode = self.storenode.get()
-  if self.configuredStoreNodesOnly.isSome():
-    conf.configuredStoreNodesOnly = self.configuredStoreNodesOnly.get()
-  if self.localStoragePath.isSome():
-    conf.localStoragePath = self.localStoragePath.get()
-
-  if self.clusterId.isSome():
-    conf.clusterId = self.clusterId
-  if self.numShardsInCluster.isSome():
-    conf.numShardsInNetwork = self.numShardsInCluster.get()
-  if self.autoshardingShards.isSome():
-    conf.autoshardingShards = self.autoshardingShards.get()
-  if self.extraListenShards.isSome():
-    conf.extraListenShards = self.extraListenShards.get()
-  if self.listenIpv4.isSome():
-    conf.listenAddress = self.listenIpv4.get()
-  if self.nat.isSome():
-    conf.nat = self.nat.get()
-  if self.extMultiAddrs.isSome():
-    conf.extMultiAddrs = self.extMultiAddrs.get()
-  if self.dns4DomainName.isSome():
-    conf.dns4DomainName = self.dns4DomainName.get()
-  if self.maxMessageSize.isSome():
-    conf.maxMessageSize = self.maxMessageSize.get()
-  if self.entryNodes.isSome():
-    conf.entryNodes = self.entryNodes.get()
-
-  if self.discv5Discovery.isSome():
-    conf.discv5Discovery = self.discv5Discovery
-  if self.enableKadDiscovery.isSome():
-    conf.enableKadDiscovery = self.enableKadDiscovery
-  if self.kadBootstrapNodes.isSome():
-    conf.kadBootstrapNodes = self.kadBootstrapNodes.get()
-  if self.pluginKadDiscovery.isSome():
-    conf.pluginKadDiscovery = self.pluginKadDiscovery
-  if self.kadRandomLookupIntervalSec.isSome():
-    conf.kadRandomLookupIntervalSec = self.kadRandomLookupIntervalSec.get()
-  if self.kadServiceLookupIntervalSec.isSome():
-    conf.kadServiceLookupIntervalSec = self.kadServiceLookupIntervalSec.get()
-  if self.maxPureLibp2pPeers.isSome():
-    conf.maxPureLibp2pPeers = self.maxPureLibp2pPeers
-  if self.mix.isSome():
-    conf.mix = self.mix
-  if self.mixAllowAllAddresses.isSome():
-    conf.mixAllowAllAddresses = self.mixAllowAllAddresses.get()
-  if self.mixKeyRotation.isSome():
-    conf.mixKeyRotation = self.mixKeyRotation
-  if self.ethRpcEndpoints.isSome():
-    conf.ethClientUrls = self.ethRpcEndpoints.get()
+): KernelFlags =
+  ## The mode sets the protocols; a set field gives its kernel flag. Ports
+  ## default to 0 (any free port).
+  var flags = KernelFlags(mode: Opt.some(mode))
+  if preset.len > 0:
+    flags.set("preset", preset)
+  flags.setSome("store", self.store)
+  flags.setSome("store-message-db-url", self.storeMessageDbUrl)
+  flags.setSome("store-message-retention-policy", self.storeMessageRetentionPolicy)
+  flags.setSome("store-max-num-db-connections", self.storeMaxNumDbConnections)
+  flags.setSome("storenode", self.storenode)
+  flags.setSome("configured-store-nodes-only", self.configuredStoreNodesOnly)
+  flags.setSome("local-storage-path", self.localStoragePath)
+  flags.setSome("cluster-id", self.clusterId)
+  flags.setSome("num-shards-in-network", self.numShardsInCluster)
+  flags.setSome("autosharding-shards", self.autoshardingShards)
+  flags.setSome("extra-listen-shard", self.extraListenShards)
+  flags.setSome("listen-address", self.listenIpv4)
+  flags.setSome("nat", self.nat)
+  flags.setSome("ext-multiaddr", self.extMultiAddrs)
+  flags.setSome("dns4-domain-name", self.dns4DomainName)
+  flags.setSome("max-msg-size", self.maxMessageSize)
+  flags.setSome("entry-node", self.entryNodes)
+  flags.setSome("discv5-discovery", self.discv5Discovery)
+  flags.setSome("enable-kad-discovery", self.enableKadDiscovery)
+  flags.setSome("kad-bootstrap-node", self.kadBootstrapNodes)
+  flags.setSome("plugin-kad-discovery", self.pluginKadDiscovery)
+  flags.setSome("kad-random-lookup-interval", self.kadRandomLookupIntervalSec)
+  flags.setSome("kad-service-lookup-interval", self.kadServiceLookupIntervalSec)
+  flags.setSome("max-pure-libp2p-peers", self.maxPureLibp2pPeers)
+  flags.setSome("mix", self.mix)
+  flags.setSome("mix-allow-all-addresses", self.mixAllowAllAddresses)
+  flags.setSome("mix-key-rotation", self.mixKeyRotation)
+  flags.setSome("rln-relay-eth-client-address", self.ethRpcEndpoints)
   if self.rlnContractAddress.isSome():
-    conf.rlnRelayEthContractAddress = self.rlnContractAddress.get()
-    conf.rlnRelay = Opt.some(true)
-  if self.rlnChainId.isSome():
-    conf.rlnRelayChainId = self.rlnChainId.get()
-  if self.rlnEpochSizeSec.isSome():
-    conf.rlnEpochSizeSec = Opt.some(self.rlnEpochSizeSec.get().uint64)
-  if self.rlnUserMessageLimit.isSome():
-    conf.rlnRelayUserMessageLimit = self.rlnUserMessageLimit
-  if self.rlnRelayCredPath.isSome():
-    conf.rlnRelayCredPath = self.rlnRelayCredPath.get()
-  if self.rlnRelayCredPassword.isSome():
-    conf.rlnRelayCredPassword = self.rlnRelayCredPassword.get()
-  if self.rlnRelayCredIndex.isSome():
-    conf.rlnRelayCredIndex = self.rlnRelayCredIndex
-  if self.rlnDisableValidation.isSome():
-    conf.rlnDisableValidation = self.rlnDisableValidation
-  if self.mixKey.isSome():
-    conf.mixkey = self.mixKey
-  if self.mixNodes.isSome():
-    conf.mixnodes = self.mixNodes.get()
-  if self.mixRlnRegistryId.isSome():
-    conf.mixRlnRegistryId = self.mixRlnRegistryId.get()
-  if self.mixRlnIdentifierHex.isSome():
-    conf.mixRlnIdentifierHex = self.mixRlnIdentifierHex.get()
-  if self.mixRlnMetadataTopic.isSome():
-    conf.mixRlnMetadataTopic = self.mixRlnMetadataTopic.get()
+    flags.set("rln-relay-eth-contract-address", self.rlnContractAddress)
+    flags.set("rln-relay", true)
+  flags.setSome("rln-relay-chain-id", self.rlnChainId)
+  flags.setSome("rln-relay-epoch-sec", self.rlnEpochSizeSec)
+  flags.setSome("rln-relay-user-message-limit", self.rlnUserMessageLimit)
+  flags.setSome("rln-relay-cred-path", self.rlnRelayCredPath)
+  flags.setSome("rln-relay-cred-password", self.rlnRelayCredPassword)
+  flags.setSome("rln-relay-membership-index", self.rlnRelayCredIndex)
+  flags.setSome("rln-disable-validation", self.rlnDisableValidation)
+  flags.setSome("mixkey", self.mixKey)
+  flags.setSome("mixnode", self.mixNodes)
+  flags.setSome("mix-rln-registry-id", self.mixRlnRegistryId)
+  flags.setSome("mix-rln-identifier-hex", self.mixRlnIdentifierHex)
+  flags.setSome("mix-rln-metadata-topic", self.mixRlnMetadataTopic)
   if self.rlnRelay.isSome():
-    conf.rlnRelay = self.rlnRelay
-  if self.logLevel.isSome():
-    conf.logLevel = self.logLevel.get()
-  if self.logFormat.isSome():
-    conf.logFormat = self.logFormat.get()
-  if self.logOutput.isSome():
-    conf.logOutput = self.logOutput.get()
-  if self.nodeKey.isSome():
-    conf.nodekey = self.nodeKey
-  if self.rateLimits.isSome():
-    conf.rateLimits = self.rateLimits.get()
-
-  conf.tcpPort = self.p2pTcpPort.get(Port(0))
-  conf.discv5UdpPort = self.discv5UdpPort.get(Port(0))
-  conf.websocketPort = self.websocketPort.get(Port(0))
-  conf.quicPort = self.quicPort
-  conf.websocketSupport = self.websocketSupport.get(false)
-  conf.quicSupport = self.quicSupport.get(true)
-  applyModeFlags(conf, DefaultKernelModeFlags)
-
-  return ok(conf)
+    flags.set("rln-relay", self.rlnRelay)
+  flags.setSome("log-level", self.logLevel)
+  flags.setSome("log-format", self.logFormat)
+  flags.setSome("log-output", self.logOutput)
+  flags.setSome("nodekey", self.nodeKey)
+  flags.setSome("rate-limit", self.rateLimits)
+  flags.set("tcp-port", self.p2pTcpPort.get(Port(0)))
+  flags.set("discv5-udp-port", self.discv5UdpPort.get(Port(0)))
+  flags.set("websocket-port", self.websocketPort.get(Port(0)))
+  flags.setSome("quic-port", self.quicPort)
+  flags.set("websocket-support", self.websocketSupport.get(false))
+  flags.set("quic-support", self.quicSupport.get(true))
+  return flags
 
 proc rateLimitConfig*(self: MessagingClientConf): RateLimitConfig =
   ## Unset fields fall back to `DefaultRateLimitConfig`.

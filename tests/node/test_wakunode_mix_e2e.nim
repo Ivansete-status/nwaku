@@ -29,7 +29,7 @@ import
   logos_delivery/messaging/rate_limit_manager/rate_limit_manager,
   logos_delivery/messaging/delivery_service/send_service/[send_service, delivery_task],
   ../testlib/[mix_peers, testasync, wakucore, wakunode, wakunodeconf]
-import logos_delivery/conf/adaptors/node_conf_adaptor
+import logos_delivery/conf/adaptors/kernel_flags_adaptor
 
 const
   NumCore = 4
@@ -452,7 +452,7 @@ suite "Waku Mix - end to end transport":
     # The same cluster as the cores: a metadata mismatch would disconnect them
     # and empty the pool.
     var nodeConf = defaultTestWakuNodeConf()
-    nodeConf.clusterId = Opt.some(DefaultClusterId)
+    nodeConf.set("cluster-id", Opt.some(DefaultClusterId))
     let conf = nodeConf.toWakuConf().valueOr:
       raiseAssert error
     # The sender gets its own `BrokerContext`, the scope of its event listeners.

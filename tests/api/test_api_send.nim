@@ -314,8 +314,8 @@ suite "Waku API - Send":
     var node: LogosDelivery
     lockNewGlobalBrokerContext:
       var conf = defaultTestNodeConf()
-      conf.kernel.store = Opt.some(true)
-      conf.kernel.storeMessageDbUrl = "sqlite://" & (root / "store.sqlite3")
+      conf.kernel.set("store", Opt.some(true))
+      conf.kernel.set("store-message-db-url", "sqlite://" & (root / "store.sqlite3"))
       node = (await LogosDelivery.new(conf)).valueOr:
         raiseAssert error
       node.shortenIntervals()
@@ -1148,7 +1148,7 @@ suite "Waku API - Send":
     await lightpushNode.stop()
 
     var conf = defaultTestNodeConf(messaging_conf.LogosDeliveryMode.Edge)
-    conf.kernel.staticnodes = @[lightpushNodeAddr]
+    conf.kernel.set("staticnode", @[lightpushNodeAddr])
     var node: LogosDelivery
     lockNewGlobalBrokerContext:
       node = (await LogosDelivery.new(conf)).valueOr:
@@ -1199,7 +1199,7 @@ proc refusalNode(
   lockNewGlobalBrokerContext:
     node = (
       await LogosDelivery.new(
-        KernelConf(defaultTestNodeConf().kernel), conf, ReliableChannelManagerConf()
+        defaultTestNodeConf().kernel, conf, ReliableChannelManagerConf()
       )
     ).expect("LogosDelivery.new")
     (await node.start()).expect("start")

@@ -18,7 +18,7 @@ import
   logos_delivery/waku/[factory/waku_conf, waku_enr/capabilities],
   tools/confutils/cli_args,
   ../testlib/[wakucore, wakunode, testasync]
-import logos_delivery/conf/adaptors/node_conf_adaptor
+import logos_delivery/conf/adaptors/kernel_flags_adaptor
 
 ## The default deployment binds 0.0.0.0. switch.start resolves peerInfo.addrs
 ## before it starts ServiceDiscovery. The node advertises its services after.
@@ -187,7 +187,7 @@ suite "Waku Kademlia node advertising":
       )
     ).isOkOr:
       raiseAssert "Failed to mount mix: " & $error
-    let conf = defaultKernelConf().expect("kernel conf").toWakuConf().expect("conf")
+    let conf = KernelFlags().toWakuConf().expect("conf")
     conf.wakuFlags = CapabilitiesBitfield.init(relay = true, mix = true)
     conf.mixConf = Opt.some(MixConf())
     let shards = @[0'u16]
@@ -227,7 +227,7 @@ suite "Waku Kademlia node advertising":
       )
     ).isOkOr:
       raiseAssert "Failed to mount mix: " & $error
-    let conf = defaultKernelConf().expect("kernel conf").toWakuConf().expect("conf")
+    let conf = KernelFlags().toWakuConf().expect("conf")
     conf.wakuFlags = CapabilitiesBitfield.init(relay = true, mix = true)
     conf.mixConf = Opt.some(MixConf())
     let shards = @[0'u16]
@@ -298,7 +298,7 @@ suite "Waku Kademlia node advertising":
             return err("no backend in this test"),
         )
         .expect("a valid Mix RLN config")
-    let conf = defaultKernelConf().expect("kernel conf").toWakuConf().expect("conf")
+    let conf = KernelFlags().toWakuConf().expect("conf")
     conf.wakuFlags = CapabilitiesBitfield.init(relay = true, mix = true)
     conf.mixConf = Opt.some(MixConf())
     let shards = @[0'u16]
@@ -409,7 +409,7 @@ suite "Waku Kademlia node advertising":
     ## one with the new addresses.
     let service = ServiceInfo(id: "/test/service/1.0.0", data: Opt.none(seq[byte]))
     let node = newAdvertisingNode(parseIpAddress("127.0.0.1"), service)
-    let conf = defaultKernelConf().expect("kernel conf").toWakuConf().expect("conf")
+    let conf = KernelFlags().toWakuConf().expect("conf")
     let provided = GetSelfAdvert.provideIt(node.advertCtx):
       return ok(deliveryAdvertPart(conf, @[0'u16]))
     node.keepAdvertProvider(provided.expect("provides the delivery part"))
@@ -435,7 +435,7 @@ suite "Waku Kademlia node advertising":
     ## record. A record with two delivery parts is not advertised at all.
     let service = ServiceInfo(id: "/test/service/1.0.0", data: Opt.none(seq[byte]))
     let node = newAdvertisingNode(parseIpAddress("127.0.0.1"), service)
-    let conf = defaultKernelConf().expect("kernel conf").toWakuConf().expect("conf")
+    let conf = KernelFlags().toWakuConf().expect("conf")
     let foreign = GetSelfAdvert.provideIt(node.brokerCtx):
       return ok(deliveryAdvertPart(conf, @[7'u16]))
     defer:

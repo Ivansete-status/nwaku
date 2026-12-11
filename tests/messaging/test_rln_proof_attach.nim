@@ -20,7 +20,7 @@ import
   ../testlib/[testasync, wakunodeconf],
   ../waku_rln_relay/utils_onchain,
   ../waku_rln_relay/rln/waku_rln_relay_utils
-import logos_delivery/conf/adaptors/node_conf_adaptor
+import logos_delivery/conf/adaptors/kernel_flags_adaptor
 
 proc testConf(): WakuConf =
   defaultTestWakuNodeConf().toWakuConf().valueOr:

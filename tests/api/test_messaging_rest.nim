@@ -241,9 +241,7 @@ suite "Messaging REST API":
 
   asyncTest "a send answers 429 with Retry-After when the node has its maximum of sends in flight":
     let conf = LogosDeliveryConf.init(
-      KernelConf(restNodeConf().kernel),
-      MessagingClientConf(),
-      Opt.none(ReliableChannelManagerConf),
+      restNodeConf().kernel, MessagingClientConf(), Opt.none(ReliableChannelManagerConf)
     ).valueOr:
       raiseAssert error
     let (node, rest, bystander) = await startConnectedWithRest(conf)
@@ -268,7 +266,7 @@ suite "Messaging REST API":
   asyncTest "a send with no rate-limit budget answers 429 with Retry-After to the next epoch":
     const epochSec = 600'u64
     let conf = LogosDeliveryConf.init(
-      KernelConf(restNodeConf().kernel),
+      restNodeConf().kernel,
       MessagingClientConf(
         rateLimitEnabled: Opt.some(true),
         rateLimitEpochPeriodSec: Opt.some(epochSec),
@@ -298,7 +296,7 @@ suite "Messaging REST API":
 
   asyncTest "a send over the maximum message size answers 413":
     var conf = restNodeConf()
-    conf.kernel.maxMessageSize = "1KiB"
+    conf.kernel.set("max-msg-size", "1KiB")
     let (node, rest, bystander) = await startConnectedWithRest(conf)
     defer:
       await rest.stop(node)
@@ -475,7 +473,7 @@ suite "Messaging REST API":
 
   asyncTest "received cache capacity follows --rest-messaging-cache-capacity":
     var conf = restNodeConf()
-    conf.kernel.restMessagingCacheCapacity = 5
+    conf.kernel.set("rest-messaging-cache-capacity", 5)
     var node: LogosDelivery
     var rest: RestService
     lockNewGlobalBrokerContext:

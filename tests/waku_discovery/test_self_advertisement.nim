@@ -18,12 +18,11 @@ import
   logos_delivery/waku/waku_core
 import tools/confutils/cli_args
 import ../testlib/[fake_discovery, wakucore]
-import logos_delivery/conf/adaptors/node_conf_adaptor
+import logos_delivery/conf/adaptors/kernel_flags_adaptor
 
 proc confWith(flags: CapabilitiesBitfield): WakuConf =
-  var conf = defaultKernelConf().valueOr:
-    raiseAssert error
-  conf.clusterId = Opt.some(16'u16)
+  var conf = KernelFlags()
+  conf.set("cluster-id", Opt.some(16'u16))
   var wakuConf = conf.toWakuConf().valueOr:
     raiseAssert error
   wakuConf.wakuFlags = flags

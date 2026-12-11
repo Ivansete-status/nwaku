@@ -37,7 +37,7 @@ suite "Config types - network presets":
       net.discovery.kademlia
       net.discovery.rendezvous == Opt.some(false)
       net.mix.keyRotation
-      net.mix.nodes.len == 0 # a rotating node takes mix keys from discovery
+      net.mix.nodes.len > 0 # dropped by `toWakuConf` while the key rotates
       not net.rln.validation
       net.entryNodes.len > 0
       net.storeNodes.len > 0

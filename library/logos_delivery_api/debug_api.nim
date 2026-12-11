@@ -1,6 +1,6 @@
 import std/[json, strutils]
 import logos_delivery/waku/factory/waku_state_info
-import tools/confutils/[cli_args, config_option_meta]
+import logos_delivery/conf/flags/kernel_flags
 
 proc logosdelivery_get_available_node_info_ids(
     self: LogosDelivery
@@ -31,14 +31,10 @@ proc logosdelivery_get_available_configs(
     self: LogosDelivery
 ): Future[Result[string, string]] {.ffi.} =
   ## Returns information about the accepted config items.
-  let optionMetas: seq[ConfigOptionMeta] = extractConfigOptionMeta(WakuNodeConf)
   var configOptionDetails = newJArray()
-
-  for meta in optionMetas:
+  for flag in kernelFlags():
     configOptionDetails.add(
-      %*{
-        meta.fieldName: meta.typeName & "(" & meta.defaultValue & ")", "desc": meta.desc
-      }
+      %*{flag.alias: flag.typeName & "(" & flag.defaultText & ")", "desc": flag.help}
     )
 
   var jsonNode = newJObject()

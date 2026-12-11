@@ -233,14 +233,14 @@ when isMainModule:
     quit(QuitFailure)
 
   conf.entryLayer = EntryLayer.channels
-  conf.kernel.tcpPort = Port(args.tcpPort)
-  conf.kernel.discv5UdpPort = Port(args.discv5UdpPort)
+  conf.kernel.set("tcp-port", Port(args.tcpPort))
+  conf.kernel.set("discv5-udp-port", Port(args.discv5UdpPort))
 
   if args.ethRpcEndpoint == "":
-    conf.kernel.preset = "logos.dev"
+    conf.kernel.set("preset", "logos.dev")
   else:
-    conf.kernel.preset = "twn"
-    conf.kernel.ethClientUrls = @[EthRpcUrl(args.ethRpcEndpoint)]
+    conf.kernel.set("preset", "twn")
+    conf.kernel.set("rln-relay-eth-client-address", @[EthRpcUrl(args.ethRpcEndpoint)])
 
   let node = (waitFor LogosDelivery.new(conf)).valueOr:
     echo "Failed to create node: ", error

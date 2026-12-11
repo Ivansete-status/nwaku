@@ -17,7 +17,7 @@ suite "LogosDelivery API - Create node":
     ## When
     let ld = (
       await LogosDelivery.new(
-        KernelConf(nodeConf), MessagingClientConf(), ReliableChannelManagerConf()
+        nodeConf, MessagingClientConf(), ReliableChannelManagerConf()
       )
     ).valueOr:
       raiseAssert "LogosDelivery.new (minimal config) failed: " & error
@@ -31,20 +31,26 @@ suite "LogosDelivery API - Create node":
   asyncTest "Create node with full configuration":
     ## Given
     var nodeConf = defaultTestWakuNodeConf()
-    nodeConf.clusterId = Opt.some(99'u16)
-    nodeConf.numShardsInNetwork = 16
-    nodeConf.maxMessageSize = "1024 KiB"
-    nodeConf.entryNodes = @[
-      "enr:-QESuEC1p_s3xJzAC_XlOuuNrhVUETmfhbm1wxRGis0f7DlqGSw2FM-p2Vn7gmfkTTnAe8Ys2cgGBN8ufJnvzKQFZqFMBgmlkgnY0iXNlY3AyNTZrMaEDS8-D878DrdbNwcuY-3p1qdDp5MOoCurhdsNPJTXZ3c5g3RjcIJ2X4N1ZHCCd2g"
-    ]
-    nodeConf.staticnodes = @[
-      "/ip4/127.0.0.1/tcp/60000/p2p/16Uuu2HBmAcHvhLqQKwSSbX6BG5JLWUDRcaLVrehUVqpw7fz1hbYc"
-    ]
+    nodeConf.set("cluster-id", Opt.some(99'u16))
+    nodeConf.set("num-shards-in-network", 16)
+    nodeConf.set("max-msg-size", "1024 KiB")
+    nodeConf.set(
+      "entry-node",
+      @[
+        "enr:-QESuEC1p_s3xJzAC_XlOuuNrhVUETmfhbm1wxRGis0f7DlqGSw2FM-p2Vn7gmfkTTnAe8Ys2cgGBN8ufJnvzKQFZqFMBgmlkgnY0iXNlY3AyNTZrMaEDS8-D878DrdbNwcuY-3p1qdDp5MOoCurhdsNPJTXZ3c5g3RjcIJ2X4N1ZHCCd2g"
+      ],
+    )
+    nodeConf.set(
+      "staticnode",
+      @[
+        "/ip4/127.0.0.1/tcp/60000/p2p/16Uuu2HBmAcHvhLqQKwSSbX6BG5JLWUDRcaLVrehUVqpw7fz1hbYc"
+      ],
+    )
 
     ## When
     let ld = (
       await LogosDelivery.new(
-        KernelConf(nodeConf), MessagingClientConf(), ReliableChannelManagerConf()
+        nodeConf, MessagingClientConf(), ReliableChannelManagerConf()
       )
     ).valueOr:
       raiseAssert "LogosDelivery.new (full config) failed: " & error
@@ -64,16 +70,19 @@ suite "LogosDelivery API - Create node":
   asyncTest "Create node with mixed entry nodes (enrtree, multiaddr)":
     ## Given
     var nodeConf = defaultTestWakuNodeConf()
-    nodeConf.clusterId = Opt.some(42'u16)
-    nodeConf.entryNodes = @[
-      "enrtree://AIRVQ5DDA4FFWLRBCHJWUWOO6X6S4ZTZ5B667LQ6AJU6PEYDLRD5O@sandbox.waku.nodes.status.im",
-      "/ip4/127.0.0.1/tcp/60000/p2p/16Uuu2HBmAcHvhLqQKwSSbX6BG5JLWUDRcaLVrehUVqpw7fz1hbYc",
-    ]
+    nodeConf.set("cluster-id", Opt.some(42'u16))
+    nodeConf.set(
+      "entry-node",
+      @[
+        "enrtree://AIRVQ5DDA4FFWLRBCHJWUWOO6X6S4ZTZ5B667LQ6AJU6PEYDLRD5O@sandbox.waku.nodes.status.im",
+        "/ip4/127.0.0.1/tcp/60000/p2p/16Uuu2HBmAcHvhLqQKwSSbX6BG5JLWUDRcaLVrehUVqpw7fz1hbYc",
+      ],
+    )
 
     ## When
     let ld = (
       await LogosDelivery.new(
-        KernelConf(nodeConf), MessagingClientConf(), ReliableChannelManagerConf()
+        nodeConf, MessagingClientConf(), ReliableChannelManagerConf()
       )
     ).valueOr:
       raiseAssert "LogosDelivery.new (mixed entry nodes) failed: " & error

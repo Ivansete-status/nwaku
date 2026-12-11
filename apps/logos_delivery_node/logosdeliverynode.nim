@@ -1,12 +1,7 @@
 {.push raises: [].}
 
 import
-  std/[atomics, options, strutils, sequtils, net],
-  chronicles,
-  chronos,
-  metrics,
-  system/ansi_c,
-  libp2p/crypto/crypto
+  std/[atomics, net], chronicles, chronos, metrics, system/ansi_c, libp2p/crypto/crypto
 import
   tools/confutils/cli_args,
   logos_delivery/logos_delivery,
@@ -44,8 +39,11 @@ when isMainModule:
 
   ## Also called within LogosDelivery.new. The REST service needs the following
   ## line
+  let log = (nodeConf.kernel.toKernelConf()).valueOr:
+    error "failure while loading the configuration", error = error
+    quit(QuitFailure)
   logging.setupLog(
-    nodeConf.kernel.logLevel, nodeConf.kernel.logFormat, nodeConf.kernel.logOutput
+    log.nodeConf.log.level, log.nodeConf.log.format, log.nodeConf.log.output
   ).isOkOr:
     error "failure while setting up logging", error = error
     quit(QuitFailure)

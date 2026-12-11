@@ -87,20 +87,18 @@ proc waitForEvents(
 
 proc createApiNodeConf(
     numShards: uint16 = 1, mode = LogosDeliveryMode.Core
-): WakuNodeConf =
+): KernelFlags =
   ## The shared test defaults, plus a resolver that stays on this machine: the
   ## restarted child process must not wait on a real DNS server.
   var conf = defaultTestWakuNodeConf(mode = mode, numShards = numShards)
-  conf.dnsAddrsNameServers = @[parseIpAddress("127.0.0.1")]
+  conf.set("dns-addrs-name-server", @[parseIpAddress("127.0.0.1")])
   return conf
 
 proc backfillOverrides(enabled = true): MessagingClientConf =
   return MessagingClientConf(backfillEnabled: Opt.some(enabled))
 
-proc nodeConf(kernel: WakuNodeConf, messaging: MessagingClientConf): LogosDeliveryConf =
-  return LogosDeliveryConf(
-    kernelConf: KernelConf(kernel), messagingConf: Opt.some(messaging)
-  )
+proc nodeConf(kernel: KernelFlags, messaging: MessagingClientConf): LogosDeliveryConf =
+  return LogosDeliveryConf(kernelFlags: kernel, messagingConf: Opt.some(messaging))
 
 type TestNetwork = ref object
   storeNode: WakuNode
@@ -201,7 +199,7 @@ proc setupNetwork(
   var subscriber: LogosDelivery
   lockNewGlobalBrokerContext:
     var conf = createApiNodeConf(numShards, mode)
-    conf.localStoragePath = root
+    conf.set("local-storage-path", root)
     subscriber = (await LogosDelivery.new(nodeConf(conf, messaging))).expect(
       "Failed to create subscriber"
     )
@@ -282,7 +280,7 @@ proc runRestartedReceiver(
   ## exactly `expectedCount` messages by the backfill, and every
   ## archived message must be among them.
   var conf = createApiNodeConf()
-  conf.localStoragePath = storageRoot
+  conf.set("local-storage-path", storageRoot)
   let subscriber = (await LogosDelivery.new(nodeConf(conf, backfillOverrides()))).expect(
     "new process subscriber"
   )
@@ -515,7 +513,7 @@ proc restartSubscriber(
     (await net.subscriber.stop()).expect("stop subscriber")
     net.subscriber = nil
   var conf = createApiNodeConf()
-  conf.localStoragePath = root
+  conf.set("local-storage-path", root)
   lockNewGlobalBrokerContext:
     net.subscriber =
       (await LogosDelivery.new(nodeConf(conf, messaging))).expect("create subscriber")
@@ -1076,7 +1074,7 @@ suite "Messaging API, Receive Service (backfill)":
         removeDir(root)
       createDir(root / "messaging.db")
       var conf = createApiNodeConf()
-      conf.localStoragePath = root
+      conf.set("local-storage-path", root)
       var node: LogosDelivery
       lockNewGlobalBrokerContext:
         node = (await LogosDelivery.new(nodeConf(conf, backfillOverrides()))).expect(

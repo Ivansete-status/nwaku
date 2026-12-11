@@ -24,17 +24,17 @@ import tests/testlib/[wakunodeconf, rest_service]
 
 proc lifecycleConf(rest = false, plugin = false): LogosDeliveryNodeConf =
   var kernel = defaultTestWakuNodeConf(rest = rest)
-  kernel.discv5Discovery = Opt.some(true)
+  kernel.set("discv5-discovery", Opt.some(true))
   if plugin:
-    kernel.pluginKadDiscovery = Opt.some(true)
+    kernel.set("plugin-kad-discovery", Opt.some(true))
   else:
-    kernel.enableKadDiscovery = Opt.some(true)
+    kernel.set("enable-kad-discovery", Opt.some(true))
   testNodeConf(kernel, EntryLayer.messaging)
 
 proc channelsConf(): LogosDeliveryNodeConf =
   var kernel = defaultTestWakuNodeConf()
-  kernel.discv5Discovery = Opt.some(true)
-  kernel.enableKadDiscovery = Opt.some(true)
+  kernel.set("discv5-discovery", Opt.some(true))
+  kernel.set("enable-kad-discovery", Opt.some(true))
   testNodeConf(kernel, EntryLayer.channels)
 
 proc holdMessagingSubscribe(ctx: BrokerContext) =
@@ -343,8 +343,10 @@ suite "LogosDelivery - broker lifecycle":
       let ctx = globalBrokerContext()
       # The dial to a static node on a closed port makes the start wait.
       var kernel = defaultTestWakuNodeConf()
-      kernel.staticnodes =
-        @["/ip4/127.0.0.1/tcp/1/p2p/" & $PeerId.random(crypto.newRng()).get()]
+      kernel.set(
+        "staticnode",
+        @["/ip4/127.0.0.1/tcp/1/p2p/" & $PeerId.random(crypto.newRng()).get()],
+      )
       let node = (await LogosDelivery.new(testNodeConf(kernel, EntryLayer.messaging))).valueOr:
         raiseAssert error
       let starting = node.start()
@@ -392,8 +394,8 @@ suite "LogosDelivery - broker lifecycle":
       held.bindAddr()
       held.listen()
       var kernel = defaultTestWakuNodeConf()
-      kernel.tcpPort = held.getLocalAddr()[1]
-      kernel.rendezvous = Opt.some(true)
+      kernel.set("tcp-port", held.getLocalAddr()[1])
+      kernel.set("rendezvous", Opt.some(true))
       let node = (await LogosDelivery.new(testNodeConf(kernel, EntryLayer.messaging))).valueOr:
         raiseAssert error
       let rendezvous = node.waku.node.wakuRendezvousClient

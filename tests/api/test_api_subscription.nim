@@ -265,7 +265,7 @@ proc checkEdgeSubscribesThroughFilternode(protocolsKnown: bool) {.async.} =
   let filterAddr = filterNode.multiaddrOf()
 
   var conf = defaultTestNodeConf(messaging_conf.LogosDeliveryMode.Edge)
-  conf.kernel.filternode = filterAddr
+  conf.kernel.set("filternode", filterAddr)
   let subscriber = await setupSubscriberNode(conf)
   defer:
     (await subscriber.stop()).expect("Failed to stop subscriber")
@@ -556,7 +556,7 @@ suite "Messaging API, SubscriptionManager":
 
   asyncTest "Subscription API, relay node configured with one shard is subscribed to that shard only":
     var conf = defaultTestNodeConf(numShards = 8)
-    conf.kernel.shards = @[1'u16]
+    conf.kernel.set("shard", @[1'u16])
     let node = await setupSubscriberNode(conf)
     defer:
       (await node.stop()).expect("Failed to stop node")
@@ -984,8 +984,9 @@ suite "Messaging API, SubscriptionManager":
   asyncTest "Subscription API, edge node counts its filternode as one of the filter peers a shard needs":
     let shard = PubsubTopic("/waku/2/rs/3/0")
     var conf = defaultTestNodeConf(messaging_conf.LogosDeliveryMode.Edge)
-    conf.kernel.filternode =
-      "/ip4/127.0.0.1/tcp/1/p2p/" & $PeerId.random(crypto.newRng()).get()
+    conf.kernel.set(
+      "filternode", "/ip4/127.0.0.1/tcp/1/p2p/" & $PeerId.random(crypto.newRng()).get()
+    )
     let subscriber = await setupSubscriberNode(conf)
     defer:
       (await subscriber.stop()).expect("Failed to stop subscriber")
@@ -1016,7 +1017,7 @@ suite "Messaging API, SubscriptionManager":
     let shard = PubsubTopic("/waku/2/rs/3/0")
     let staticPeerId = PeerId.random(crypto.newRng()).get()
     var conf = defaultTestNodeConf(messaging_conf.LogosDeliveryMode.Edge)
-    conf.kernel.filternode = "/ip4/127.0.0.1/tcp/1/p2p/" & $staticPeerId
+    conf.kernel.set("filternode", "/ip4/127.0.0.1/tcp/1/p2p/" & $staticPeerId)
     let subscriber = await setupSubscriberNode(conf)
     defer:
       (await subscriber.stop()).expect("Failed to stop subscriber")
@@ -1041,7 +1042,7 @@ suite "Messaging API, SubscriptionManager":
     let shard = PubsubTopic("/waku/2/rs/3/0")
     let staticPeerId = PeerId.random(crypto.newRng()).get()
     var conf = defaultTestNodeConf(messaging_conf.LogosDeliveryMode.Edge)
-    conf.kernel.filternode = "/ip4/127.0.0.1/tcp/1/p2p/" & $staticPeerId
+    conf.kernel.set("filternode", "/ip4/127.0.0.1/tcp/1/p2p/" & $staticPeerId)
     let subscriber = await setupSubscriberNode(conf)
     defer:
       (await subscriber.stop()).expect("Failed to stop subscriber")
@@ -1071,8 +1072,9 @@ suite "Messaging API, SubscriptionManager":
 
     # The filternode is down.
     var conf = defaultTestNodeConf(messaging_conf.LogosDeliveryMode.Edge)
-    conf.kernel.filternode =
-      "/ip4/127.0.0.1/tcp/1/p2p/" & $PeerId.random(crypto.newRng()).get()
+    conf.kernel.set(
+      "filternode", "/ip4/127.0.0.1/tcp/1/p2p/" & $PeerId.random(crypto.newRng()).get()
+    )
     let subscriber = await setupSubscriberNode(conf)
     defer:
       (await subscriber.stop()).expect("Failed to stop subscriber")
@@ -1113,7 +1115,7 @@ suite "Messaging API, SubscriptionManager":
     let otherId = otherShardNode.peerInfo.peerId
 
     var conf = defaultTestNodeConf(messaging_conf.LogosDeliveryMode.Edge)
-    conf.kernel.filternode = otherShardNode.multiaddrOf()
+    conf.kernel.set("filternode", otherShardNode.multiaddrOf())
     let subscriber = await setupSubscriberNode(conf)
     defer:
       (await subscriber.stop()).expect("Failed to stop subscriber")
@@ -1147,7 +1149,7 @@ suite "Messaging API, SubscriptionManager":
     let otherId = otherClusterNode.peerInfo.peerId
 
     var conf = defaultTestNodeConf(messaging_conf.LogosDeliveryMode.Edge)
-    conf.kernel.filternode = otherClusterNode.multiaddrOf()
+    conf.kernel.set("filternode", otherClusterNode.multiaddrOf())
     let subscriber = await setupSubscriberNode(conf)
     defer:
       (await subscriber.stop()).expect("Failed to stop subscriber")
@@ -1192,8 +1194,9 @@ suite "Messaging API, SubscriptionManager":
       await lateNode.stop()
 
     var conf = defaultTestNodeConf(messaging_conf.LogosDeliveryMode.Edge)
-    conf.kernel.filternode =
-      "/ip4/127.0.0.1/tcp/" & $port & "/p2p/" & $lateNode.peerInfo.peerId
+    conf.kernel.set(
+      "filternode", "/ip4/127.0.0.1/tcp/" & $port & "/p2p/" & $lateNode.peerInfo.peerId
+    )
     let subscriber = await setupSubscriberNode(conf)
     defer:
       (await subscriber.stop()).expect("Failed to stop subscriber")
@@ -1226,8 +1229,10 @@ suite "Messaging API, SubscriptionManager":
       await lateNode.stop()
 
     var conf = defaultTestNodeConf(messaging_conf.LogosDeliveryMode.Edge)
-    conf.kernel.staticnodes =
-      @["/ip4/127.0.0.1/tcp/" & $port & "/p2p/" & $lateNode.peerInfo.peerId]
+    conf.kernel.set(
+      "staticnode",
+      @["/ip4/127.0.0.1/tcp/" & $port & "/p2p/" & $lateNode.peerInfo.peerId],
+    )
     var subscriber: LogosDelivery
     lockNewGlobalBrokerContext:
       subscriber = (await LogosDelivery.new(conf)).expect("Failed to create subscriber")
@@ -1268,8 +1273,10 @@ suite "Messaging API, SubscriptionManager":
       await lateNode.stop()
 
     var conf = defaultTestNodeConf(messaging_conf.LogosDeliveryMode.Core)
-    conf.kernel.staticnodes =
-      @["/ip4/127.0.0.1/tcp/" & $port & "/p2p/" & $lateNode.peerInfo.peerId]
+    conf.kernel.set(
+      "staticnode",
+      @["/ip4/127.0.0.1/tcp/" & $port & "/p2p/" & $lateNode.peerInfo.peerId],
+    )
     var node: LogosDelivery
     lockNewGlobalBrokerContext:
       node = (await LogosDelivery.new(conf)).expect("Failed to create node")

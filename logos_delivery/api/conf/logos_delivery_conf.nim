@@ -1,6 +1,6 @@
 {.push raises: [].}
 
-import results
+import std/strutils, results
 
 import logos_delivery/api/conf/modes
 import logos_delivery/api/conf/messaging_conf
@@ -11,16 +11,16 @@ export modes, messaging_conf, channels_conf
 type LogosDeliveryConf* = object
   ## Aggregates the per-layer config objects. A layer is mounted iff its config
   ## is present.
-  kernelConf*: KernelConf
+  kernelFlags*: KernelFlags
   messagingConf*: Opt[MessagingClientConf]
   channelsConf*: Opt[ReliableChannelManagerConf]
 
-proc init*(T: type LogosDeliveryConf, kernelConf: KernelConf): LogosDeliveryConf =
-  return LogosDeliveryConf(kernelConf: kernelConf)
+proc init*(T: type LogosDeliveryConf, kernelFlags: KernelFlags): LogosDeliveryConf =
+  return LogosDeliveryConf(kernelFlags: kernelFlags)
 
 proc init*(
     T: type LogosDeliveryConf,
-    kernelConf: KernelConf,
+    kernelFlags: KernelFlags,
     messagingConf: MessagingClientConf,
     channelsConf: Opt[ReliableChannelManagerConf],
 ): ConfResult[LogosDeliveryConf] =
@@ -28,40 +28,33 @@ proc init*(
   ## because the send path can use only a mix that the node mounts. Without a
   ## level the node takes `presetAnonymityLevel(preset)`, unless it sets
   ## `mix=false`: then the level is `None`.
-  var kernel = WakuNodeConf(kernelConf)
-  if messagingConf.mix.isSome():
-    kernel.mix = messagingConf.mix
+  var kernel = kernelFlags
+  kernel.setSome("mix", messagingConf.mix)
+  let mixOff = kernel.value("mix").get("").strip().toLowerAscii() == "false"
   var messaging = messagingConf
   let anonymityLevel =
     if messagingConf.anonymityLevel.isSome():
       messagingConf.anonymityLevel.get()
-    elif kernel.mix == Opt.some(false):
+    elif mixOff:
       AnonymityLevel.None
     else:
-      presetAnonymityLevel(kernel.preset)
+      presetAnonymityLevel(kernel.value("preset").get(""))
   messaging.anonymityLevel = Opt.some(anonymityLevel)
   if anonymityLevel != AnonymityLevel.None:
-    if kernel.mix == Opt.some(false):
+    if mixOff:
       return
         err("anonymityLevel=" & $anonymityLevel & " needs mix, but mix=false was set")
-    kernel.mix = Opt.some(true)
-  if messagingConf.mixKey.isSome():
-    kernel.mixkey = messagingConf.mixKey
-  if messagingConf.mixNodes.isSome():
-    kernel.mixnodes = messagingConf.mixNodes.get()
-  if messagingConf.mixRlnRegistryId.isSome():
-    kernel.mixRlnRegistryId = messagingConf.mixRlnRegistryId.get()
-  if messagingConf.mixRlnIdentifierHex.isSome():
-    kernel.mixRlnIdentifierHex = messagingConf.mixRlnIdentifierHex.get()
-  if messagingConf.mixRlnMetadataTopic.isSome():
-    kernel.mixRlnMetadataTopic = messagingConf.mixRlnMetadataTopic.get()
-  if messagingConf.mixAllowAllAddresses.isSome():
-    kernel.mixAllowAllAddresses = messagingConf.mixAllowAllAddresses.get()
-  if messagingConf.mixKeyRotation.isSome():
-    kernel.mixKeyRotation = messagingConf.mixKeyRotation
+    kernel.set("mix", true)
+  kernel.setSome("mixkey", messagingConf.mixKey)
+  kernel.setSome("mixnode", messagingConf.mixNodes)
+  kernel.setSome("mix-rln-registry-id", messagingConf.mixRlnRegistryId)
+  kernel.setSome("mix-rln-identifier-hex", messagingConf.mixRlnIdentifierHex)
+  kernel.setSome("mix-rln-metadata-topic", messagingConf.mixRlnMetadataTopic)
+  kernel.setSome("mix-allow-all-addresses", messagingConf.mixAllowAllAddresses)
+  kernel.setSome("mix-key-rotation", messagingConf.mixKeyRotation)
   return ok(
     LogosDeliveryConf(
-      kernelConf: KernelConf(kernel),
+      kernelFlags: kernel,
       messagingConf: Opt.some(messaging),
       channelsConf: channelsConf,
     )
@@ -79,11 +72,11 @@ proc init*(
   ## conf for every layer, `kernel` included - it just yields no upper layers.
   ## `init(kernelConf)` is the raw entry that takes a caller's config as-is.
   let merged = merge(?resolvePreset(preset), messagingOverrides)
-  let kernelConf = ?toWakuNodeConf(merged, mode, preset)
+  let kernelFlags = merged.toKernelFlags(mode, preset)
   if entryLayer == EntryLayer.kernel:
-    return ok(LogosDeliveryConf.init(KernelConf(kernelConf)))
+    return ok(LogosDeliveryConf.init(kernelFlags))
   return LogosDeliveryConf.init(
-    KernelConf(kernelConf),
+    kernelFlags,
     merged,
     if entryLayer == EntryLayer.channels:
       Opt.some(channelsOverrides)

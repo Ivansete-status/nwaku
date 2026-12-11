@@ -248,9 +248,9 @@ suite "LogosDelivery - relay REST API":
       contentTopicShard = $RelayShard(clusterId: TestClusterId, shardId: 3)
 
     var conf = nodeConf(EntryLayer.kernel, rest = true)
-    conf.kernel.numShardsInNetwork = 8
-    conf.kernel.shards = @[0'u16]
-    conf.kernel.contentTopics = @[contentTopic]
+    conf.kernel.set("num-shards-in-network", 8)
+    conf.kernel.set("shard", @[0'u16])
+    conf.kernel.set("content-topic", @[contentTopic])
 
     var node: LogosDelivery
 
@@ -311,10 +311,10 @@ suite "LogosDelivery - relay REST API":
       otherShard = $RelayShard(clusterId: TestClusterId, shardId: 0)
 
     var conf = nodeConf(EntryLayer.kernel, rest = true)
-    conf.kernel.numShardsInNetwork = 8
-    conf.kernel.shards = @[1'u16]
-    conf.kernel.store = Opt.some(true)
-    conf.kernel.storeMessageDbUrl = "none"
+    conf.kernel.set("num-shards-in-network", 8)
+    conf.kernel.set("shard", @[1'u16])
+    conf.kernel.set("store", Opt.some(true))
+    conf.kernel.set("store-message-db-url", "none")
 
     var node: LogosDelivery
     var rest: RestService
@@ -382,8 +382,8 @@ suite "LogosDelivery - configured shards":
       otherShard = $RelayShard(clusterId: TestClusterId, shardId: 0)
 
     var conf = nodeConf(EntryLayer.kernel, rest = true)
-    conf.kernel.numShardsInNetwork = 0
-    conf.kernel.shards = @[1'u16]
+    conf.kernel.set("num-shards-in-network", 0)
+    conf.kernel.set("shard", @[1'u16])
 
     var node: LogosDelivery
     var rest: RestService
@@ -406,8 +406,8 @@ suite "LogosDelivery - configured shards":
 
   asyncTest "under static sharding without REST the relay is on the configured shard, which the ENR and metadata report":
     var conf = nodeConf(EntryLayer.kernel)
-    conf.kernel.numShardsInNetwork = 0
-    conf.kernel.shards = @[1'u16]
+    conf.kernel.set("num-shards-in-network", 0)
+    conf.kernel.set("shard", @[1'u16])
 
     var node: LogosDelivery
     lockNewGlobalBrokerContext:
@@ -451,10 +451,10 @@ suite "LogosDelivery - configured shards":
       contentTopic = ContentTopic("/toychat/2/huilong/proto")
 
     var conf = nodeConf(EntryLayer.kernel)
-    conf.kernel.numShardsInNetwork = 0
-    conf.kernel.shards = @[1'u16]
-    conf.kernel.store = Opt.some(true)
-    conf.kernel.storeMessageDbUrl = "none"
+    conf.kernel.set("num-shards-in-network", 0)
+    conf.kernel.set("shard", @[1'u16])
+    conf.kernel.set("store", Opt.some(true))
+    conf.kernel.set("store-message-db-url", "none")
 
     var node: LogosDelivery
     lockNewGlobalBrokerContext:
@@ -550,8 +550,8 @@ suite "LogosDelivery - configured shards":
 
   asyncTest "under static sharding without REST the messaging entry layer puts the relay on the configured shard":
     var conf = nodeConf(EntryLayer.messaging)
-    conf.kernel.numShardsInNetwork = 0
-    conf.kernel.shards = @[1'u16]
+    conf.kernel.set("num-shards-in-network", 0)
+    conf.kernel.set("shard", @[1'u16])
 
     var node: LogosDelivery
     lockNewGlobalBrokerContext:
@@ -573,15 +573,18 @@ suite "LogosDelivery - configured shards":
       configuredShard = $RelayShard(clusterId: TestClusterId, shardId: 1)
 
     var conf = nodeConf(EntryLayer.kernel, rest = true)
-    conf.kernel.numShardsInNetwork = 8
-    conf.kernel.shards = @[1'u16]
-    conf.kernel.protectedShards = @[
-      ProtectedShard.parseCmdArg(
-        "0:0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
-      )
-    ]
-    conf.kernel.store = Opt.some(true)
-    conf.kernel.storeMessageDbUrl = "none"
+    conf.kernel.set("num-shards-in-network", 8)
+    conf.kernel.set("shard", @[1'u16])
+    conf.kernel.set(
+      "protected-shard",
+      @[
+        ProtectedShard.parseCmdArg(
+          "0:0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+        )
+      ],
+    )
+    conf.kernel.set("store", Opt.some(true))
+    conf.kernel.set("store-message-db-url", "none")
 
     var node: LogosDelivery
     var rest: RestService
@@ -644,15 +647,18 @@ suite "LogosDelivery - configured shards":
       unprotectedShard = $RelayShard(clusterId: TestClusterId, shardId: 1)
 
     var conf = nodeConf(EntryLayer.kernel, rest = true)
-    conf.kernel.numShardsInNetwork = 8
-    conf.kernel.shards = @[0'u16, 1'u16]
-    conf.kernel.protectedShards = @[
-      ProtectedShard.parseCmdArg(
-        "0:0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
-      )
-    ]
-    conf.kernel.store = Opt.some(true)
-    conf.kernel.storeMessageDbUrl = "none"
+    conf.kernel.set("num-shards-in-network", 8)
+    conf.kernel.set("shard", @[0'u16, 1'u16])
+    conf.kernel.set(
+      "protected-shard",
+      @[
+        ProtectedShard.parseCmdArg(
+          "0:0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+        )
+      ],
+    )
+    conf.kernel.set("store", Opt.some(true))
+    conf.kernel.set("store-message-db-url", "none")
 
     var node: LogosDelivery
     var rest: RestService
@@ -714,9 +720,9 @@ suite "LogosDelivery - configured shards":
 
   asyncTest "without discv5 the ENR and metadata list the configured shard":
     var conf = nodeConf(EntryLayer.kernel)
-    conf.kernel.numShardsInNetwork = 8
-    conf.kernel.shards = @[1'u16]
-    conf.kernel.discv5Discovery = Opt.some(false)
+    conf.kernel.set("num-shards-in-network", 8)
+    conf.kernel.set("shard", @[1'u16])
+    conf.kernel.set("discv5-discovery", Opt.some(false))
 
     var node: LogosDelivery
     lockNewGlobalBrokerContext:
@@ -754,9 +760,9 @@ suite "LogosDelivery - configured shards":
 
   asyncTest "with discv5 the ENR lists the configured shard only":
     var conf = nodeConf(EntryLayer.kernel)
-    conf.kernel.numShardsInNetwork = 8
-    conf.kernel.shards = @[1'u16]
-    conf.kernel.discv5Discovery = Opt.some(true)
+    conf.kernel.set("num-shards-in-network", 8)
+    conf.kernel.set("shard", @[1'u16])
+    conf.kernel.set("discv5-discovery", Opt.some(true))
 
     var node: LogosDelivery
     lockNewGlobalBrokerContext:

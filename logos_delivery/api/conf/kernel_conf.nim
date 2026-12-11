@@ -1,6 +1,7 @@
-import tools/confutils/cli_args
-export cli_args
+## The kernel config of the API: `KernelFlags`, the given flags of a front-end,
+## which the node resolves into a `KernelConf`.
 
-type KernelConf* = distinct WakuNodeConf
-  ## Raw kernel config, for the kernel-only `new(KernelConf)` and the full-stack
-  ## `new(KernelConf, ...)`.
+import tools/confutils/cli_args
+import logos_delivery/conf/adaptors/kernel_flags_adaptor
+
+export cli_args, kernel_flags_adaptor

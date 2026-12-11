@@ -4,7 +4,7 @@ import std/[json, strutils, tables]
 import results
 
 import tools/confutils/conf_from_json
-import logos_delivery/api/conf/[logos_delivery_conf, modes]
+import logos_delivery/api/conf/[logos_delivery_conf, modes, kernel_conf]
 
 const
   # Lowercased, since `collectJsonFields` keys the object case-insensitively.
@@ -15,7 +15,7 @@ const
   KeyMessagingOverrides = "messagingoverrides"
   KeyChannelsOverrides = "channelsoverrides"
   # [Legacy flat JSON config] Keys that left the kernel and so must be lifted out of
-  # a flat blob before the WakuNodeConf walker sees them (it would reject them).
+  # a flat blob before the kernel flags see them (they would reject them).
   KeyReliabilityEnabled = "reliabilityenabled"
   KeyReliability = "reliability"
   KeyAnonymityLevel = "anonymitylevel"
@@ -60,10 +60,10 @@ proc parseOverrides[T](defaults: T, node: JsonNode, label: string): Result[T, st
 proc parseFlatConf(
     mode: LogosDeliveryMode, topJsonNode: var Table[string, (string, JsonNode)]
 ): ConfResult[LogosDeliveryConf] =
-  ## [Legacy flat JSON config] Flat shape: a blob of `WakuNodeConf` fields. `mode`
-  ## expands to protocol flags over raw kernel defaults, `reliabilityEnabled` routes
-  ## to the messaging conf (it left the kernel), and the rest parses as a
-  ## `WakuNodeConf`. Full stack. Delete this proc and its call site to drop support.
+  ## [Legacy flat JSON config] Flat shape: a blob of kernel flags. `mode` is the
+  ## base of the protocols, `reliabilityEnabled` routes to the messaging conf (it
+  ## left the kernel), and the rest are kernel flags. Full stack. Delete this
+  ## proc and its call site to drop support.
   var messaging = MessagingClientConf()
   var messagingFields: Table[string, (string, JsonNode)]
   for key in [
@@ -78,28 +78,24 @@ proc parseFlatConf(
       "Unrecognized messaging option(s) found",
     )
 
-  # [Legacy flat JSON config] The blob is a raw WakuNodeConf, exactly as the
-  # pre-refactor flat create_node parsed it: start from the kernel defaults and apply
-  # the mode's protocol flags (the kernel no longer owns `mode`, so we expand it here,
-  # like the old kernel builder did), then let explicit fields override.
-  var kernel = ?defaultKernelConf(modeFlags = ModeProtocolFlags())
-  ?applyJsonFieldsToConf(
-    kernel, topJsonNode, "Failed to parse config field",
-    "Unrecognized configuration option(s) found",
+  # [Legacy flat JSON config] The rest of the blob are kernel flags, with the
+  # mode's protocols as their base.
+  var blob = newJObject()
+  for _, (key, value) in topJsonNode:
+    blob[key] = value
+  let kernel = KernelFlags(
+    mode: Opt.some(mode), values: ?kernelFlags().fromJson(blob, "configuration")
   )
-  # After the fields, so that the mode sees the `preset` of the blob.
-  applyMode(kernel, mode)
-  applyModeFlags(kernel, DefaultKernelModeFlags)
 
   # [Legacy flat JSON config] Reliability is resolved from the preset by the messaging
   # layer (the kernel no longer carries it), so a flat blob's `preset` must lift it
   # here to stay faithful to master. An explicit reliability in the blob still wins.
-  if kernel.preset.len > 0:
-    messaging = merge(?resolvePreset(kernel.preset), messaging)
+  let preset = kernel.value("preset").get("")
+  if preset.len > 0:
+    messaging = merge(?resolvePreset(preset), messaging)
 
-  return LogosDeliveryConf.init(
-    KernelConf(kernel), messaging, Opt.some(ReliableChannelManagerConf())
-  )
+  return
+    LogosDeliveryConf.init(kernel, messaging, Opt.some(ReliableChannelManagerConf()))
 
 proc parseLogosDeliveryConf*(jsonStr: string): ConfResult[LogosDeliveryConf] =
   var node: JsonNode
@@ -133,16 +129,15 @@ proc parseLogosDeliveryConf*(jsonStr: string): ConfResult[LogosDeliveryConf] =
     if not top.hasKey(KeyKernelConf):
       return err("kernel entry layer requires a 'kernelConf' object")
     let (_, v) = top.getOrDefault(KeyKernelConf)
-    var kernel =
-      ?parseOverrides(?defaultKernelConf(ModeProtocolFlags()), v, "kernelConf")
-    # After the fields, so that the defaults see the `preset` of `kernelConf`.
-    applyModeFlags(kernel, DefaultKernelModeFlags)
+    if v.kind != JObject:
+      return err("kernelConf must be a JSON object")
+    let kernel = KernelFlags(values: ?kernelFlags().fromJson(v, "kernelConf"))
     top.del(KeyKernelConf)
     if top.len > 0:
       return err(
         unknownKeysError(top, "kernel entry layer takes only 'kernelConf'; unexpected")
       )
-    return ok(LogosDeliveryConf.init(KernelConf(kernel)))
+    return ok(LogosDeliveryConf.init(kernel))
 
   # [Legacy flat JSON config] A wrapper key marks our structured shape. Otherwise any
   # leftover top-level key besides `preset` (mode is already consumed) is a bare

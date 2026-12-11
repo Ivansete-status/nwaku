@@ -18,7 +18,8 @@ import
   ../../logos_delivery/waku/factory/waku_conf,
   ../../logos_delivery/waku/common/logging,
   ../../logos_delivery/waku/common/utils/parse_size_units
-import logos_delivery/conf/adaptors/node_conf_adaptor
+import std/tables
+import logos_delivery/conf/adaptors/kernel_flags_adaptor
 
 suite "Waku external config - default values":
   test "Default sharding value":
@@ -27,7 +28,7 @@ suite "Waku external config - default values":
     let defaultSubscribeShards: seq[uint16] = @[]
 
     ## Given
-    let preConfig = defaultKernelConf().get()
+    let preConfig = KernelFlags()
 
     ## When
     let res = preConfig.toWakuConf()
@@ -43,8 +44,8 @@ suite "Waku external config - default values":
     let defaultSubscribeShards: seq[uint16] = @[]
 
     ## Given
-    var preConfig = defaultKernelConf().get()
-    preConfig.numShardsInNetwork = 0.uint16
+    var preConfig = KernelFlags()
+    preConfig.set("num-shards-in-network", 0.uint16)
 
     ## When
     let res = preConfig.toWakuConf()
@@ -56,10 +57,10 @@ suite "Waku external config - default values":
 
   test "Max message size follows the preset when not given":
     ## Given
-    var statusConfig = defaultKernelConf().get()
-    statusConfig.preset = "status.prod"
+    var statusConfig = KernelFlags()
+    statusConfig.set("preset", "status.prod")
     var explicitConfig = statusConfig
-    explicitConfig.maxMessageSize = "200KiB"
+    explicitConfig.set("max-msg-size", "200KiB")
 
     ## When
     let statusRes = statusConfig.toWakuConf()
@@ -85,11 +86,10 @@ suite "Waku external config - apply preset":
     let expectedConf = NetworkPresetConf.TheWakuNetworkConf()
 
     ## Given
-    let preConfig = WakuNodeConf(
-      preset: "twn",
-      relay: Opt.some(true),
-      ethClientUrls: @["http://someaddress".EthRpcUrl],
-    )
+    var preConfig = KernelFlags()
+    preConfig.set("preset", "twn")
+    preConfig.set("relay", true)
+    preConfig.set("rln-relay-eth-client-address", @["http://someaddress".EthRpcUrl])
 
     ## When
     let res = preConfig.toWakuConf()
@@ -121,7 +121,9 @@ suite "Waku external config - apply preset":
 
     ## Given
     let shards: seq[uint16] = @[0, 1, 2, 3, 4, 5, 6, 7]
-    let preConfig = WakuNodeConf(preset: "twn", shards: shards)
+    var preConfig = KernelFlags()
+    preConfig.set("preset", "twn")
+    preConfig.set("shard", shards)
 
     ## When
     let res = preConfig.toWakuConf()
@@ -137,7 +139,9 @@ suite "Waku external config - apply preset":
 
     ## Given
     let shards: seq[uint16] = @[0, 4, 7]
-    let preConfig = WakuNodeConf(preset: "twn", shards: shards)
+    var preConfig = KernelFlags()
+    preConfig.set("preset", "twn")
+    preConfig.set("shard", shards)
 
     ## When
     let resConf = preConfig.toWakuConf()
@@ -154,7 +158,9 @@ suite "Waku external config - apply preset":
 
     ## Given
     let shards: seq[uint16] = @[0, 4, 7, 10]
-    let preConfig = WakuNodeConf(preset: "twn", shards: shards)
+    var preConfig = KernelFlags()
+    preConfig.set("preset", "twn")
+    preConfig.set("shard", shards)
 
     ## When
     let res = preConfig.toWakuConf()
@@ -172,7 +178,7 @@ suite "Waku external config - node key":
       crypto.PrivateKey(scheme: Secp256k1, skkey: key)
 
     ## Given
-    let config = WakuNodeConf.load(version = "", cmdLine = @["--nodekey=" & nodeKeyStr])
+    let config = KernelFlags.fromArgs(@["--nodekey=" & nodeKeyStr]).get()
 
     ## When
     let res = config.toWakuConf()
@@ -190,8 +196,9 @@ suite "Waku external config - Shards":
     ## Given
     let shards: seq[uint16] = @[0, 2, 4]
     let numShardsInNetwork = 5.uint16
-    let wakuNodeConf =
-      WakuNodeConf(shards: shards, numShardsInNetwork: numShardsInNetwork)
+    var wakuNodeConf = KernelFlags()
+    wakuNodeConf.set("shard", shards)
+    wakuNodeConf.set("num-shards-in-network", numShardsInNetwork)
 
     ## When
     let res = wakuNodeConf.toWakuConf()
@@ -208,8 +215,9 @@ suite "Waku external config - Shards":
     ## Given
     let shards: seq[uint16] = @[0, 2, 5]
     let numShardsInNetwork = 5.uint16
-    let wakuNodeConf =
-      WakuNodeConf(shards: shards, numShardsInNetwork: numShardsInNetwork)
+    var wakuNodeConf = KernelFlags()
+    wakuNodeConf.set("shard", shards)
+    wakuNodeConf.set("num-shards-in-network", numShardsInNetwork)
 
     ## When
     let res = wakuNodeConf.toWakuConf()
@@ -221,7 +229,7 @@ suite "Waku external config - Shards":
     ## Setup
 
     ## Given
-    let wakuNodeConf = WakuNodeConf.load(version = "", cmdLine = @["--shard=0"])
+    let wakuNodeConf = KernelFlags.fromArgs(@["--shard=0"]).get()
 
     ## When
     let res = wakuNodeConf.toWakuConf()
@@ -235,7 +243,7 @@ suite "Waku external config - Shards":
     ## Setup
 
     ## Given
-    let wakuNodeConf = WakuNodeConf.load(version = "", cmdLine = @["--shard=32"])
+    let wakuNodeConf = KernelFlags.fromArgs(@["--shard=32"]).get()
 
     ## When
     let res = wakuNodeConf.toWakuConf()
@@ -250,17 +258,17 @@ suite "Waku external config - Shards":
     let cmdLine = @["--shard=0", "--shard=2", "--shard=4"]
 
     ## When
-    let wakuNodeConf = WakuNodeConf.load(version = "", cmdLine = cmdLine)
+    let wakuNodeConf = KernelFlags.fromArgs(cmdLine).get()
 
     ## Then
-    check wakuNodeConf.shards == @[0'u16, 2, 4]
+    check wakuNodeConf.values["shard"] == @["0", "2", "4"]
 
 suite "Waku external config - store retention policy":
   test "Default retention policy":
     ## Given
-    var conf = defaultKernelConf().get()
-    conf.store = Opt.some(true)
-    conf.storeMessageDbUrl = "sqlite://test.db"
+    var conf = KernelFlags()
+    conf.set("store", Opt.some(true))
+    conf.set("store-message-db-url", "sqlite://test.db")
     # storeMessageRetentionPolicy keeps its default: "time:<2 days in seconds>"
 
     ## When
@@ -275,10 +283,10 @@ suite "Waku external config - store retention policy":
 
   test "Single custom retention policy":
     ## Given
-    var conf = defaultKernelConf().get()
-    conf.store = Opt.some(true)
-    conf.storeMessageDbUrl = "sqlite://test.db"
-    conf.storeMessageRetentionPolicy = "size:30GB"
+    var conf = KernelFlags()
+    conf.set("store", Opt.some(true))
+    conf.set("store-message-db-url", "sqlite://test.db")
+    conf.set("store-message-retention-policy", "size:30GB")
 
     ## When
     let res = conf.toWakuConf()
@@ -291,10 +299,10 @@ suite "Waku external config - store retention policy":
 
   test "Retention policies with whitespace around semicolons and colons":
     ## Given
-    var conf = defaultKernelConf().get()
-    conf.store = Opt.some(true)
-    conf.storeMessageDbUrl = "sqlite://test.db"
-    conf.storeMessageRetentionPolicy = "time:3600 ; size     : 30GB"
+    var conf = KernelFlags()
+    conf.set("store", Opt.some(true))
+    conf.set("store-message-db-url", "sqlite://test.db")
+    conf.set("store-message-retention-policy", "time:3600 ; size     : 30GB")
 
     ## When
     let res = conf.toWakuConf()
@@ -308,10 +316,10 @@ suite "Waku external config - store retention policy":
 
   test "Invalid retention policy type returns error":
     ## Given
-    var conf = defaultKernelConf().get()
-    conf.store = Opt.some(true)
-    conf.storeMessageDbUrl = "sqlite://test.db"
-    conf.storeMessageRetentionPolicy = "foo:1234"
+    var conf = KernelFlags()
+    conf.set("store", Opt.some(true))
+    conf.set("store-message-db-url", "sqlite://test.db")
+    conf.set("store-message-retention-policy", "foo:1234")
 
     ## When
     let res = conf.toWakuConf()
@@ -322,10 +330,10 @@ suite "Waku external config - store retention policy":
 
   test "Removed capacity retention policy returns error":
     ## Given
-    var conf = defaultKernelConf().get()
-    conf.store = Opt.some(true)
-    conf.storeMessageDbUrl = "sqlite://test.db"
-    conf.storeMessageRetentionPolicy = "capacity:50000"
+    var conf = KernelFlags()
+    conf.set("store", Opt.some(true))
+    conf.set("store-message-db-url", "sqlite://test.db")
+    conf.set("store-message-retention-policy", "capacity:50000")
 
     ## When
     let res = conf.toWakuConf()
@@ -336,10 +344,10 @@ suite "Waku external config - store retention policy":
 
   test "Duplicated retention policy type returns error":
     ## Given
-    var conf = defaultKernelConf().get()
-    conf.store = Opt.some(true)
-    conf.storeMessageDbUrl = "sqlite://test.db"
-    conf.storeMessageRetentionPolicy = "time:3600;time:7200;size:30GB"
+    var conf = KernelFlags()
+    conf.set("store", Opt.some(true))
+    conf.set("store-message-db-url", "sqlite://test.db")
+    conf.set("store-message-retention-policy", "time:3600;time:7200;size:30GB")
 
     ## When
     let res = conf.toWakuConf()
@@ -351,11 +359,9 @@ suite "Waku external config - store retention policy":
 suite "Waku external config - store sync":
   test "Store sync without store builds no store service":
     ## Given
-    var conf = defaultKernelConf().get()
-    conf.store = Opt.some(false)
-    conf.storeSync = true
-    let defaults = defaultKernelConf(ModeProtocolFlags()).get()
-
+    var conf = KernelFlags()
+    conf.set("store", Opt.some(false))
+    conf.set("store-sync", true)
     ## When
     let wakuConf = conf.toWakuConf().valueOr:
       raiseAssert error
@@ -363,16 +369,16 @@ suite "Waku external config - store sync":
     ## Then store sync is not configured, and the ignored flag is reported
     check:
       wakuConf.storeServiceConf.isNone()
-      ignoredFlagWarnings(conf, defaults, wakuConf) ==
+      ignoredFlagWarnings(conf, wakuConf) ==
         @["--store-sync is ignored: --store is not enabled"]
 
   test "Store sync without any shard fails the conf build":
     ## Given --cluster-id=99 --store --store-sync, which leaves static
     ## sharding with no shard
-    var conf = defaultKernelConf().get()
-    conf.clusterId = Opt.some(99'u16)
-    conf.store = Opt.some(true)
-    conf.storeSync = true
+    var conf = KernelFlags()
+    conf.set("cluster-id", Opt.some(99'u16))
+    conf.set("store", Opt.some(true))
+    conf.set("store-sync", true)
 
     ## When
     let res = conf.toWakuConf()
@@ -384,11 +390,11 @@ suite "Waku external config - store sync":
 
   test "Store sync with a shard builds the store sync conf":
     ## Given
-    var conf = defaultKernelConf().get()
-    conf.clusterId = Opt.some(99'u16)
-    conf.store = Opt.some(true)
-    conf.storeSync = true
-    conf.shards = @[0'u16]
+    var conf = KernelFlags()
+    conf.set("cluster-id", Opt.some(99'u16))
+    conf.set("store", Opt.some(true))
+    conf.set("store-sync", true)
+    conf.set("shard", @[0'u16])
 
     ## When
     let wakuConf = conf.toWakuConf().valueOr:
@@ -548,61 +554,53 @@ suite "Waku external config - environment variables":
 
     ## When
     ## `cmdLine = @[]` ignores the test runner's own arguments.
-    let conf =
-      try:
-        WakuNodeConf.load(
-          version = "",
-          cmdLine = @[],
-          secondarySources = proc(
-              conf: WakuNodeConf, sources: auto
-          ) {.gcsafe, raises: [ConfigurationError].} =
-            sources.addConfigFile(Envvar, InputFile(NodeEnvvarPrefix)),
-        )
-      except CatchableError:
-        raiseAssert getCurrentExceptionMsg()
+    let conf = LogosDeliveryNodeConf.load(cmdLine = @[]).valueOr:
+      raiseAssert error
 
     ## Then
-    check conf.tcpPort == Port(8080)
+    check conf.kernel.value("tcp-port") == Opt.some("8080")
 
 suite "Waku external config - REST server caches":
   test "messaging cache capacity must be at least 1":
-    var conf = defaultKernelConf().get()
-    conf.rest = true
-    conf.restMessagingCacheCapacity = 0
+    var conf = KernelFlags()
+    conf.set("rest", true)
+    conf.set("rest-messaging-cache-capacity", 0)
     check conf.toWakuConf().isErr()
 
   test "messaging cache capacity flows into the REST server conf":
-    var conf = defaultKernelConf().get()
-    conf.rest = true
-    conf.restMessagingCacheCapacity = 1
+    var conf = KernelFlags()
+    conf.set("rest", true)
+    conf.set("rest-messaging-cache-capacity", 1)
     let res = conf.toWakuConf()
     check res.isOk()
     check res.get().restServerConf.get().messagingCacheCapacity == 1'u32
 
   test "relay cache capacity must be at least 1":
-    var conf = defaultKernelConf().get()
-    conf.rest = true
-    conf.restRelayCacheCapacity = 0
+    var conf = KernelFlags()
+    conf.set("rest", true)
+    conf.set("rest-relay-cache-capacity", 0)
     check conf.toWakuConf().isErr()
 
 suite "Node config - Messaging API flags":
   test "the messaging flags parse from the command line":
     let conf = LogosDeliveryNodeConf.load(
-      version = "", cmdLine = @["--reliability=false", "--anonymity-level=Required"]
-    )
+      cmdLine = @["--reliability=false", "--anonymity-level=Required"]
+    ).valueOr:
+      raiseAssert error
     check:
       conf.messaging.reliabilityEnabled == Opt.some(false)
       conf.messaging.anonymityLevel == Opt.some(AnonymityLevel.Required)
 
   test "the messaging flags are unset by default":
-    let conf = LogosDeliveryNodeConf.load(version = "", cmdLine = @[])
+    let conf = LogosDeliveryNodeConf.load(cmdLine = @[]).valueOr:
+      raiseAssert error
     check not conf.messaging.isSet()
 
 suite "Waku external config - mix hop addresses":
   const MixKey = "c288a425a6209c74ec07e2e8b6816e9b6995d1cd59b1ab482317c3dfb3ba200f"
 
   proc allowsAllAddresses(cmdLine: seq[string]): bool =
-    let conf = WakuNodeConf.load(version = "", cmdLine = cmdLine)
+    let conf = KernelFlags.fromArgs(cmdLine).get()
     let wakuConf = conf.toWakuConf().valueOr:
       raiseAssert error
     return wakuConf.mixConf.get().allowAllAddresses
@@ -619,7 +617,7 @@ suite "Waku external config - mix key rotation":
   const MixKey = "c288a425a6209c74ec07e2e8b6816e9b6995d1cd59b1ab482317c3dfb3ba200f"
 
   proc rotatesMixKey(cmdLine: seq[string]): bool =
-    let conf = WakuNodeConf.load(version = "", cmdLine = cmdLine)
+    let conf = KernelFlags.fromArgs(cmdLine).get()
     let wakuConf = conf.toWakuConf().valueOr:
       raiseAssert error
     return wakuConf.mixConf.get().keyRotation
@@ -664,26 +662,21 @@ suite "Waku external config - deprecated flags":
     else:
       for arg in DeprecatedFlagArgs:
         checkpoint arg
-        expect ConfigurationError:
-          discard
-            WakuNodeConf.load(version = "", cmdLine = @[arg], quitOnFailure = false)
+        check KernelFlags.fromArgs(@[arg]).isErr()
 
   test "deprecated flags still parse and leave the config unchanged":
     ## Given
     let cmdLine = @["--dns-discovery", "--rln-relay-eth-private-key=0xabc"]
 
     ## When
-    var conf = WakuNodeConf.load(version = "", cmdLine = cmdLine)
-    applyModeFlags(conf, DefaultKernelModeFlags)
+    let conf = KernelFlags.fromArgs(cmdLine).get()
     let wakuConf = conf.toWakuConf().valueOr:
       raiseAssert error
-    let defaultWakuConf = defaultKernelConf().get().toWakuConf().valueOr:
+    let defaultWakuConf = KernelFlags().toWakuConf().valueOr:
         raiseAssert error
 
     ## Then
     check:
-      conf.dnsDiscovery == true
-      conf.rlnRelayEthPrivateKey == "0xabc"
       wakuConf.dnsDiscoveryConf.isNone()
       wakuConf.discv5Conf.isSome() == defaultWakuConf.discv5Conf.isSome()
       wakuConf.rlnEvmConf.isNone()
@@ -704,10 +697,10 @@ suite "Waku external config - deprecated flags":
     ]
 
     ## When
-    var conf = WakuNodeConf.load(version = "", cmdLine = cmdLine)
-    applyModeFlags(conf, DefaultKernelModeFlags)
+    let conf = KernelFlags.fromArgs(cmdLine).get()
     let wakuConf = conf.toWakuConf().valueOr:
       raiseAssert error
+    let k = conf.toKernelConf().get()
 
     ## Then
     check:
@@ -716,24 +709,22 @@ suite "Waku external config - deprecated flags":
       wakuConf.discv5Conf.get().tableIpLimit == 5
       wakuConf.discv5Conf.get().bucketIpLimit == 3
       wakuConf.discv5Conf.get().bitsPerHop == 2
-      conf.discv5BootstrapNodes.len == 1
-      conf.storeResume
-      conf.relayPeerExchange
-      conf.natDiscoveryTimeoutMs == 5000
-      conf.portsShift == 2
-      conf.extMultiAddrsOnly
-      conf.peerStoreCapacity == Opt.some(500)
-      not conf.storeMessageDbMigration
-      conf.agentString == "test-agent"
-      conf.filterSubscriptionTimeout == 60
-      conf.filterMaxPeersToServe == 10
-      conf.filterMaxCriteria == 50
+      k.networkConf.discovery.discv5BootstrapNodes.len == 1
+      k.protocolsConf.store.resume
+      k.nodeConf.discovery.relayPeerExchange
+      k.nodeConf.transport.natDiscoveryTimeoutMs == 5000
+      k.nodeConf.transport.portsShift == 2
+      k.nodeConf.transport.extMultiAddrsOnly
+      k.nodeConf.peerManager.peerStoreCapacity == Opt.some(500)
+      not k.nodeConf.archive.messageDbMigration
+      k.nodeConf.agentString == "test-agent"
+      k.protocolsConf.filter.subscriptionTimeoutSec == 60
+      k.protocolsConf.filter.maxPeersToServe == 10
+      k.protocolsConf.filter.maxCriteria == 50
 
   test "--circuit-relay-client replaces --relay-client":
     ## Given / When
-    var conf =
-      WakuNodeConf.load(version = "", cmdLine = @["--circuit-relay-client=true"])
-    applyModeFlags(conf, DefaultKernelModeFlags)
+    let conf = KernelFlags.fromArgs(@["--circuit-relay-client=true"]).get()
     let wakuConf = conf.toWakuConf().valueOr:
       raiseAssert error
 
@@ -742,10 +733,12 @@ suite "Waku external config - deprecated flags":
 
   test "on-chain RLN no longer needs --rln-relay-dynamic":
     ## Given
-    var conf = defaultKernelConf().get()
-    conf.rlnRelay = Opt.some(true)
-    conf.rlnRelayChainId = 1
-    conf.rlnRelayEthContractAddress = "0x0000000000000000000000000000000000000001"
+    var conf = KernelFlags()
+    conf.set("rln-relay", Opt.some(true))
+    conf.set("rln-relay-chain-id", 1)
+    conf.set(
+      "rln-relay-eth-contract-address", "0x0000000000000000000000000000000000000001"
+    )
 
     ## When
     let wakuConf = conf.toWakuConf().valueOr:
@@ -757,27 +750,26 @@ suite "Waku external config - deprecated flags":
       wakuConf.rlnEvmConf.get().dynamic
 
 suite "Waku external config - ignored dependent flags":
-  proc warningsOf(conf: WakuNodeConf): seq[string] =
-    let defaults = defaultKernelConf(ModeProtocolFlags()).get()
+  proc warningsOf(conf: KernelFlags): seq[string] =
     let wakuConf = conf.toWakuConf().valueOr:
       raiseAssert error
-    return ignoredFlagWarnings(conf, defaults, wakuConf)
+    return ignoredFlagWarnings(conf, wakuConf)
 
   test "default config reports nothing":
-    check warningsOf(defaultKernelConf().get()).len == 0
+    check warningsOf(KernelFlags()).len == 0
 
   test "flags set while their feature is disabled are reported":
     ## Given
-    var conf = defaultKernelConf().get()
-    conf.storeResume = true
-    conf.restPort = 9000
-    conf.metricsServerPort = 9001
-    conf.quicSupport = false
-    conf.quicPort = Opt.some(Port(9002))
-    conf.websocketSecureKeyPath = "/key.pem"
-    conf.rlnRelayCredIndex = Opt.some(1'u)
-    conf.mixAllowAllAddresses = true
-    conf.mixKeyRotation = Opt.some(true)
+    var conf = KernelFlags()
+    conf.set("store-resume", true)
+    conf.set("rest-port", 9000)
+    conf.set("metrics-server-port", 9001)
+    conf.set("quic-support", false)
+    conf.set("quic-port", Opt.some(Port(9002)))
+    conf.set("websocket-secure-key-path", "/key.pem")
+    conf.set("rln-relay-membership-index", Opt.some(1'u))
+    conf.set("mix-allow-all-addresses", true)
+    conf.set("mix-key-rotation", Opt.some(true))
 
     ## When / Then
     check warningsOf(conf) ==
@@ -794,21 +786,21 @@ suite "Waku external config - ignored dependent flags":
 
   test "flags of an enabled feature are not reported":
     ## Given
-    var conf = defaultKernelConf().get()
-    conf.store = Opt.some(true)
-    conf.storeResume = true
-    conf.rest = true
-    conf.restPort = 9000
-    conf.discv5UdpPort = Port(9003)
+    var conf = KernelFlags()
+    conf.set("store", Opt.some(true))
+    conf.set("store-resume", true)
+    conf.set("rest", true)
+    conf.set("rest-port", 9000)
+    conf.set("discv5-udp-port", Port(9003))
 
     ## When / Then
     check warningsOf(conf).len == 0
 
   test "a feature enabled by the preset does not report its flags":
     ## Given: the TWN preset enables RLN
-    var conf = defaultKernelConf().get()
-    conf.preset = "twn"
-    conf.rlnRelayCredIndex = Opt.some(1'u)
+    var conf = KernelFlags()
+    conf.set("preset", "twn")
+    conf.set("rln-relay-membership-index", Opt.some(1'u))
 
     ## When / Then
     check warningsOf(conf).len == 0

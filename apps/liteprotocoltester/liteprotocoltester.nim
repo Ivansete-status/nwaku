@@ -30,7 +30,7 @@ import
   ./receiver,
   ./diagnose_connections,
   ./service_peer_management
-import logos_delivery/conf/adaptors/node_conf_adaptor
+import logos_delivery/conf/adaptors/kernel_flags_adaptor
 
 logScope:
   topics = "liteprotocoltester main"
@@ -65,55 +65,43 @@ when isMainModule:
   ## - override according to tester functionality
   ##
 
-  var wakuNodeConf: WakuNodeConf
+  var kernel = KernelFlags()
 
   if conf.configFile.isSome():
-    try:
-      var configFile {.threadvar.}: InputFile
-      configFile = conf.configFile.get()
-      wakuNodeConf = WakuNodeConf.load(
-        version = versionString,
-        printUsage = false,
-        secondarySources = proc(
-            wnconf: WakuNodeConf, sources: auto
-        ) {.gcsafe, raises: [ConfigurationError].} =
-          echo "Loading secondary configuration file into WakuNodeConf"
-          sources.addConfigFile(Toml, configFile),
-      )
-    except CatchableError:
-      error "Loading Waku configuration failed", error = getCurrentExceptionMsg()
-      quit(QuitFailure)
+    kernel.values = kernelFlags().fromToml(string(conf.configFile.get())).valueOr:
+        error "Loading Waku configuration failed", error = error
+        quit(QuitFailure)
 
-  wakuNodeConf.logLevel = conf.logLevel
-  wakuNodeConf.logFormat = conf.logFormat
-  wakuNodeConf.nat = conf.nat
-  wakuNodeConf.maxConnections = 500
-  wakuNodeConf.restAddress = conf.restAddress
-  wakuNodeConf.restPort = conf.restPort
-  wakuNodeConf.restAllowOrigin = conf.restAllowOrigin
+  kernel.set("log-level", conf.logLevel)
+  kernel.set("log-format", conf.logFormat)
+  kernel.set("nat", conf.nat)
+  kernel.set("max-connections", 500)
+  kernel.set("rest-address", conf.restAddress)
+  kernel.set("rest-port", conf.restPort)
+  kernel.set("rest-allow-origin", conf.restAllowOrigin)
 
-  wakuNodeConf.shards = @[conf.shard]
-  wakuNodeConf.contentTopics = conf.contentTopics
-  wakuNodeConf.clusterId = Opt.some(conf.clusterId)
+  kernel.set("shard", @[conf.shard])
+  kernel.set("content-topic", conf.contentTopics)
+  kernel.set("cluster-id", conf.clusterId)
   ## TODO: Depending on the tester needs we might extend here with shards, clusterId, etc...
 
-  wakuNodeConf.metricsServer = true
-  wakuNodeConf.metricsServerAddress = parseIpAddress("0.0.0.0")
-  wakuNodeConf.metricsServerPort = conf.metricsPort
+  kernel.set("metrics-server", true)
+  kernel.set("metrics-server-address", parseIpAddress("0.0.0.0"))
+  kernel.set("metrics-server-port", conf.metricsPort)
 
   # If bootstrap option is chosen we expect our clients will not mounted
   # so we will mount PeerExchange manually to gather possible service peers,
   # if got some we will mount the client protocols afterward.
-  wakuNodeConf.peerExchange = Opt.some(false)
-  wakuNodeConf.relay = Opt.some(false)
-  wakuNodeConf.filter = Opt.some(false)
-  wakuNodeConf.lightpush = Opt.some(false)
-  wakuNodeConf.store = Opt.some(false)
+  kernel.set("peer-exchange", false)
+  kernel.set("relay", false)
+  kernel.set("filter", false)
+  kernel.set("lightpush", false)
+  kernel.set("store", false)
 
-  wakuNodeConf.rest = false
-  wakuNodeConf.relayServiceRatio = "40:60"
+  kernel.set("rest", false)
+  kernel.set("relay-service-ratio", "40:60")
 
-  let wakuConf = wakuNodeConf.toWakuConf().valueOr:
+  let wakuConf = kernel.toWakuConf().valueOr:
     error "Issue converting toWakuConf", error = $error
     quit(QuitFailure)
 

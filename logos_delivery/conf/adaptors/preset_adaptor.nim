@@ -74,7 +74,8 @@ proc toNetworkConf*(p: NetworkPresetConf): Result[NetworkConf, string] =
           RlnNetworkConf(validation: not p.rlnDisableValidation),
       mix: MixNetworkConf(
         enabled: p.mix,
-        nodes: p.presetMixNodes(p.mixKeyRotation),
+        # A rotating node drops them (`toWakuConf`); kept for one that sets no rotation.
+        nodes: p.presetMixNodes(keyRotation = false),
         keyRotation: p.mixKeyRotation,
       ),
     )

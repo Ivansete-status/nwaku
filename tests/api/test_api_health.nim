@@ -378,7 +378,7 @@ suite "LM API health checking":
 
     lockNewGlobalBrokerContext:
       var edgeConf = defaultTestWakuNodeConf(mode = Edge)
-      edgeConf.maxMessageSize = "150 KiB"
+      edgeConf.set("max-msg-size", "150 KiB")
 
       edgeWaku = (await LogosDelivery.new(testNodeConf(edgeConf, mode = Edge))).valueOr:
         raiseAssert "Failed to create edge node: " & error

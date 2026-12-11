@@ -26,6 +26,7 @@ import
   logos_delivery/waku/waku_lightpush/common,
   logos_delivery/waku/waku_lightpush/rpc_codec,
   logos_delivery/waku/waku_core,
+  logos_delivery/conf/network_conf,
   logos_delivery/api/types,
   logos_delivery/api/events/messaging_client_events,
   logos_delivery/waku/factory/waku_conf,
@@ -37,7 +38,7 @@ import
   ]
 import
   ../testlib/[mix_peers, futures, testasync, wakucore, wakunodeconf, fake_tcp_server]
-import logos_delivery/conf/adaptors/node_conf_adaptor
+import logos_delivery/conf/adaptors/kernel_flags_adaptor
 
 ## Tests for the anonymity levels of the send path. The first suite mounts no
 ## mix, so the level decides at once; the second mounts mix and fills the pool
@@ -1510,8 +1511,8 @@ suite "Mix send path - exit peer selection":
 
   proc mixWaku(allowAllAddresses: bool): Future[Waku] {.async.} =
     var nodeConf = defaultTestWakuNodeConf()
-    nodeConf.mix = Opt.some(true)
-    nodeConf.mixAllowAllAddresses = allowAllAddresses
+    nodeConf.set("mix", Opt.some(true))
+    nodeConf.set("mix-allow-all-addresses", allowAllAddresses)
     let conf = nodeConf.toWakuConf().valueOr:
       raiseAssert error
     return (await Waku.new(conf)).expect("Waku.new")
@@ -1855,7 +1856,7 @@ suite "Mix send path - the node's own hop":
 
 suite "Mix RLN coordination protection":
   test "the default Mix scope is a 32-byte identifier":
-    check defaultTestWakuNodeConf().mixRlnIdentifierHex.hexToSeqByte().len == 32
+    check DefaultMixRlnIdentifierHex.hexToSeqByte().len == 32
 
   asyncTest "a relay node's Mix RLN does not need Relay RLN":
     # Only the relay matters here, so the relay is never started. Without Relay
@@ -1870,7 +1871,7 @@ suite "Mix RLN coordination protection":
       .new(
         ModuleRlnConfig(
           registryId: "mix",
-          rlnIdentifierHex: defaultTestWakuNodeConf().mixRlnIdentifierHex,
+          rlnIdentifierHex: DefaultMixRlnIdentifierHex,
           epochSeconds: 10,
           maxEpochGap: 3,
           metadataTopic: "/mix/1/meta/proto",

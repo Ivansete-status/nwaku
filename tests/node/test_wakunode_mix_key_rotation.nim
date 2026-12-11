@@ -20,7 +20,7 @@ import
   ],
   tools/confutils/cli_args,
   ../testlib/[wakucore, wakunode, testasync, fake_discovery]
-import logos_delivery/conf/adaptors/node_conf_adaptor
+import logos_delivery/conf/adaptors/kernel_flags_adaptor
 
 suite "Waku Mix - key rotation":
   ## With key rotation, mix generates this node's mix keys, and the keys of other
@@ -53,7 +53,7 @@ suite "Waku Mix - key rotation":
     let backend = FakeBackend.create("service", @["service"])
     backend.pauseNextAdvert = pauseFirstAdvert
     node.attachDiscovery(IPeerDiscovery(backend))
-    let conf = defaultKernelConf().expect("kernel conf").toWakuConf().expect("conf")
+    let conf = KernelFlags().toWakuConf().expect("conf")
     conf.wakuFlags = CapabilitiesBitfield.init(relay = true, mix = true)
     conf.mixConf = Opt.some(MixConf())
     let provided = GetSelfAdvert.provideIt(node.advertCtx):

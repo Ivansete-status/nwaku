@@ -62,7 +62,6 @@ import tools/confutils/cli_args
 import logos_delivery/waku/node/health_monitor/online_monitor
 import logos_delivery/api/conf/logos_delivery_conf
 export logos_delivery_conf
-import logos_delivery/conf/adaptors/node_conf_adaptor
 
 logScope:
   topics = "logosdelivery"
@@ -121,7 +120,7 @@ proc resolveCliConf*(
     conf: LogosDeliveryNodeConf
 ): Result[
     tuple[
-      kernelConf: KernelConf,
+      kernelFlags: KernelFlags,
       messagingConf: Opt[MessagingClientConf],
       channelsConf: Opt[ReliableChannelManagerConf],
     ],
@@ -140,21 +139,22 @@ proc resolveCliConf*(
       return
         err("the Messaging API flags require the 'messaging' or 'channels' entry layer")
   else:
-    applyMode(ldNodeConf.kernel, ldNodeConf.mode.get(LogosDeliveryMode.Core))
+    ldNodeConf.kernel.mode = Opt.some(ldNodeConf.mode.get(LogosDeliveryMode.Core))
     # `LogosDeliveryConf.init` mounts mix for an anonymity level above `None`,
     # for every config path.
     let ldConf = ?LogosDeliveryConf.init(
-      KernelConf(ldNodeConf.kernel),
-      ?MessagingClientConf.init(ldNodeConf.messaging, ldNodeConf.kernel.preset),
+      ldNodeConf.kernel,
+      ?MessagingClientConf.init(
+        ldNodeConf.messaging, ldNodeConf.kernel.value("preset").get("")
+      ),
       Opt.none(ReliableChannelManagerConf),
     )
-    ldNodeConf.kernel = WakuNodeConf(ldConf.kernelConf)
+    ldNodeConf.kernel = ldConf.kernelFlags
     messagingConf = ldConf.messagingConf
-  applyModeFlags(ldNodeConf.kernel, DefaultKernelModeFlags)
 
   return ok(
     (
-      kernelConf: KernelConf(ldNodeConf.kernel),
+      kernelFlags: ldNodeConf.kernel,
       messagingConf: messagingConf,
       channelsConf:
         if ldNodeConf.entryLayer == EntryLayer.channels:
@@ -170,8 +170,8 @@ proc new*(
   ## CLI adapter: translates the logosdeliverynode config and builds the stack.
   let resolved = resolveCliConf(conf).valueOr:
     return err("failed to translate the configuration: " & error)
-  let wakuConf = WakuNodeConf(resolved.kernelConf).toWakuConf().valueOr:
-      return err("failed to translate the configuration: " & error)
+  let wakuConf = resolved.kernelFlags.toWakuConf().valueOr:
+    return err("failed to translate the configuration: " & error)
   return await buildLogosDeliveryStack(
     wakuConf, resolved.messagingConf, resolved.channelsConf, appCallbacks
   )
@@ -181,30 +181,30 @@ proc new*(
 ): Future[Result[LogosDelivery, string]] {.async.} =
   ## Builds the stack from a resolved per-layer config; each layer is
   ## mounted iff its config is present.
-  let wakuConf = WakuNodeConf(conf.kernelConf).toWakuConf().valueOr:
-      return err("failed to handle the configuration: " & error)
+  let wakuConf = conf.kernelFlags.toWakuConf().valueOr:
+    return err("failed to handle the configuration: " & error)
   return await buildLogosDeliveryStack(
     wakuConf, conf.messagingConf, conf.channelsConf, appCallbacks
   )
 
 proc new*(
-    T: type LogosDelivery, kernelConf: KernelConf, appCallbacks: AppCallbacks = nil
+    T: type LogosDelivery, kernelFlags: KernelFlags, appCallbacks: AppCallbacks = nil
 ): Future[Result[LogosDelivery, string]] {.async.} =
-  ## Kernel entry layer: mounts the kernel only from a raw `KernelConf`; no
-  ## messaging client, no channel manager.
-  return await LogosDelivery.new(LogosDeliveryConf.init(kernelConf), appCallbacks)
+  ## Kernel entry layer: mounts the kernel only from its flags; no messaging
+  ## client, no channel manager.
+  return await LogosDelivery.new(LogosDeliveryConf.init(kernelFlags), appCallbacks)
 
 proc new*(
     T: type LogosDelivery,
-    kernelConf: KernelConf,
+    kernelFlags: KernelFlags,
     messagingOverrides: MessagingClientConf,
     channelsOverrides: ReliableChannelManagerConf,
     appCallbacks: AppCallbacks = nil,
 ): Future[Result[LogosDelivery, string]] {.async.} =
   ## Full stack: kernel + messaging + channels. Messaging is never skipped; a
-  ## kernel-only node uses `new(kernelConf)` instead.
+  ## kernel-only node uses `new(kernelFlags)` instead.
   let conf = LogosDeliveryConf.init(
-    kernelConf, messagingOverrides, Opt.some(channelsOverrides)
+    kernelFlags, messagingOverrides, Opt.some(channelsOverrides)
   ).valueOr:
     return err("failed to build the node config: " & error)
   return await LogosDelivery.new(conf, appCallbacks)

@@ -14,7 +14,7 @@ import
   logos_delivery/messaging/rate_limit_manager/rate_limit_manager,
   logos_delivery/messaging/delivery_service/send_service/send_service,
   ./[wakucore, wakunode, testasync, wakunodeconf]
-import logos_delivery/conf/adaptors/node_conf_adaptor
+import logos_delivery/conf/adaptors/kernel_flags_adaptor
 
 type MixSizeNetwork* = object
   nodes*: seq[WakuNode]
@@ -84,7 +84,7 @@ proc stop*(net: MixSizeNetwork, senders: seq[WakuNode]) {.async.} =
 proc senderConf(): WakuConf =
   ## The configuration of a sender on the cluster of the mix nodes.
   var nodeConf = defaultTestWakuNodeConf()
-  nodeConf.clusterId = Opt.some(DefaultClusterId)
+  nodeConf.set("cluster-id", Opt.some(DefaultClusterId))
   return nodeConf.toWakuConf().valueOr:
     raiseAssert error
 

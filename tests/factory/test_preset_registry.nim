@@ -4,7 +4,7 @@ import std/[sequtils, strutils, typedthreads]
 import results, stint, testutils/unittests
 import
   logos_delivery/waku/factory/[preset_registry, waku_conf], tools/confutils/cli_args
-import logos_delivery/conf/adaptors/node_conf_adaptor
+import logos_delivery/conf/adaptors/kernel_flags_adaptor
 
 const
   LocalEntryNode =
@@ -60,9 +60,8 @@ suite "Preset registry - registered presets":
   test "the node conf of a registered preset reaches only its own nodes":
     ## Given
     require registerPreset("test.local-conf", LocalPreset).isOk()
-    var conf = defaultKernelConf().valueOr:
-      raiseAssert error
-    conf.preset = "test.local-conf"
+    var conf = KernelFlags()
+    conf.set("preset", "test.local-conf")
 
     ## When
     let wakuConf = conf.toWakuConf().valueOr:
