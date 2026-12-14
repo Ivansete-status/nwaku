@@ -81,11 +81,11 @@ proc stop*(net: MixSizeNetwork, senders: seq[WakuNode]) {.async.} =
   for node in net.nodes:
     await node.stop()
 
-proc senderConf(): WakuConf =
+proc senderConf(): KernelConf =
   ## The configuration of a sender on the cluster of the mix nodes.
   var nodeConf = defaultTestWakuNodeConf()
   nodeConf.clusterId = Opt.some(DefaultClusterId)
-  return nodeConf.toWakuConf().valueOr:
+  return nodeConf.resolveKernelConf().valueOr:
     raiseAssert error
 
 proc startMixSender*(net: MixSizeNetwork): Future[Waku] {.async.} =

@@ -33,7 +33,7 @@ import
     waku_mix,
   ],
   logos_delivery/conf/[node_conf, kernel_conf],
-  logos_delivery/conf/adaptors/waku_rln_mix_adaptor
+  logos_delivery/waku/factory/node_setup
 
 import ./envvar as confEnvvarDefs, ./envvar_net as confEnvvarNet
 

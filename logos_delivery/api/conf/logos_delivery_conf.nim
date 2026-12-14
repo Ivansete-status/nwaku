@@ -7,12 +7,11 @@ import logos_delivery/api/conf/messaging_conf
 import logos_delivery/api/conf/channels_conf
 import logos_delivery/conf/kernel_conf as layer_kernel_conf
 import logos_delivery/conf/messaging_conf as layer_messaging_conf
-import
-  logos_delivery/conf/adaptors/[node_conf_adaptor, waku_conf_adaptor, messaging_adaptor]
+import logos_delivery/conf/adaptors/[node_conf_adaptor, messaging_adaptor]
 
 export
   modes, messaging_conf, channels_conf, layer_kernel_conf, layer_messaging_conf,
-  node_conf_adaptor, waku_conf_adaptor, messaging_adaptor
+  node_conf_adaptor, messaging_adaptor
 
 type LogosDeliveryConf* = object
   ## Aggregates the per-layer config objects. A layer is mounted iff its config

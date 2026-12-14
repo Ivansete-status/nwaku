@@ -21,6 +21,7 @@ import
   tools/confutils/cli_args,
   ../testlib/[wakucore, wakunode, testasync, fake_discovery]
 import logos_delivery/conf/adaptors/node_conf_adaptor
+import ../testlib/resolved_conf
 
 suite "Waku Mix - key rotation":
   ## With key rotation, mix generates this node's mix keys, and the keys of other
@@ -53,9 +54,9 @@ suite "Waku Mix - key rotation":
     let backend = FakeBackend.create("service", @["service"])
     backend.pauseNextAdvert = pauseFirstAdvert
     node.attachDiscovery(IPeerDiscovery(backend))
-    let conf = defaultKernelConf().expect("kernel conf").toWakuConf().expect("conf")
-    conf.wakuFlags = CapabilitiesBitfield.init(relay = true, mix = true)
-    conf.mixConf = Opt.some(MixConf())
+    var conf = defaultKernelConf().expect("kernel conf").resolveAll().expect("conf")
+    conf.setup.wakuFlags = CapabilitiesBitfield.init(relay = true, mix = true)
+    conf.setup.mixConf = Opt.some(waku_conf.MixConf())
     let provided = GetSelfAdvert.provideIt(node.advertCtx):
       return ok(deliveryAdvertPart(conf, @[0'u16]))
     node.keepAdvertProvider(provided.expect("provides the delivery part"))

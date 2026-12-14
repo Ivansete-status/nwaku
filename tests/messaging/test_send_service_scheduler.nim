@@ -14,6 +14,7 @@ import
     [send_service {.all.}, send_processor, delivery_task]
 import ../testlib/[futures, testasync, wakunodeconf]
 import logos_delivery/conf/adaptors/node_conf_adaptor
+import ../testlib/resolved_conf
 
 privateAccess(SendService) # the tests read `attempts`
 
@@ -37,8 +38,8 @@ method process(self: FakeSendProcessor, task: DeliveryTask): Future[void] {.asyn
       task.firstPropagatedTime.isNone():
     task.firstPropagatedTime = Opt.some(Moment.now())
 
-proc testConf(): WakuConf =
-  defaultTestWakuNodeConf().toWakuConf().valueOr:
+proc testConf(): KernelConf =
+  defaultTestWakuNodeConf().resolveKernelConf().valueOr:
     raiseAssert error
 
 proc fixedEpochQuota(

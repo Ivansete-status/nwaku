@@ -9,12 +9,17 @@ import
   results
 
 import
-  logos_delivery/waku/[net/net_config, waku_enr, common/system_resolver], ./waku_conf
+  logos_delivery/waku/[net/net_config, waku_enr, common/system_resolver],
+  ./[waku_conf, node_setup]
 
 proc tryBuildEnrRecord(
-    conf: WakuConf, netConfig: NetConfig, multiaddrs: seq[MultiAddress], seqNum: uint64
+    conf: KernelConf,
+    setup: NodeSetup,
+    netConfig: NetConfig,
+    multiaddrs: seq[MultiAddress],
+    seqNum: uint64,
 ): Result[enr.Record, string] =
-  var enrBuilder = EnrBuilder.init(conf.nodeKey, seqNum)
+  var enrBuilder = EnrBuilder.init(setup.nodeKey, seqNum)
 
   enrBuilder.withIpAddressAndPorts(
     netConfig.enrIp, netConfig.enrPort, netConfig.discv5UdpPort
@@ -27,7 +32,7 @@ proc tryBuildEnrRecord(
     enrBuilder.withMultiaddrs(multiaddrs)
 
   enrBuilder.withWakuRelaySharding(
-    RelayShards(clusterId: conf.clusterId, shardIds: conf.subscribeShards)
+    RelayShards(clusterId: conf.networkConf.clusterId, shardIds: setup.subscribeShards)
   ).isOkOr:
     return err("could not initialize ENR with shards")
 
@@ -37,13 +42,13 @@ proc tryBuildEnrRecord(
   return ok(record)
 
 proc enrConfiguration*(
-    conf: WakuConf, netConfig: NetConfig, seqNum: uint64 = 1
+    conf: KernelConf, setup: NodeSetup, netConfig: NetConfig, seqNum: uint64 = 1
 ): Result[enr.Record, string] =
   ## A record the node already published carries a higher `seqNum`, and a
   ## lower one is ignored by every peer that cached it.
   for retained in countdown(netConfig.enrMultiaddrs.len, 0):
     let multiaddrs = netConfig.enrMultiaddrs[0 ..< retained]
-    let record = tryBuildEnrRecord(conf, netConfig, multiaddrs, seqNum).valueOr:
+    let record = tryBuildEnrRecord(conf, setup, netConfig, multiaddrs, seqNum).valueOr:
       if retained > 0:
         debug "Failed to create enr record, retrying with fewer multiaddrs",
           error = error,
