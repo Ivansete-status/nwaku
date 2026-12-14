@@ -3,7 +3,9 @@
 {.push raises: [].}
 
 import std/net, results, libp2p/crypto/crypto
-import logos_delivery/waku/persistency/persistency
+import
+  logos_delivery/waku/persistency/persistency,
+  logos_delivery/waku/common/rate_limit/setting
 from logos_delivery/waku/factory/waku_conf import WebSocketSecureConf
 from logos_delivery/waku/node/waku_metrics import MetricsServerConf
 from rest/rest_server_conf import RestServerConf
@@ -31,5 +33,10 @@ type NodeConf* = object
   rest*: Opt[RestServerConf] ## Unset: no REST server.
   metrics*: Opt[MetricsServerConf] ## Unset: no metrics server.
   log*: LogConf
+
+proc rateLimit*(self: NodeConf): Result[ProtocolRateLimitSettings, string] =
+  let settings = ProtocolRateLimitSettings.parse(withDefaultRateLimits(self.rateLimits)).valueOr:
+    return err("Invalid rate limits settings: " & $error)
+  return ok(settings)
 
 {.pop.}
