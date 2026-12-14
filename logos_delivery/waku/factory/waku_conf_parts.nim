@@ -1,5 +1,5 @@
-## Parts of a `WakuConf` built from plain values, with their checks. Every
-## producer of a `WakuConf` uses them, so each value is checked the same way.
+## Kernel config parts built from plain values, with their checks. Every
+## producer of these parts uses them, so each value is checked the same way.
 
 {.push raises: [].}
 

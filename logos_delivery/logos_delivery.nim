@@ -86,13 +86,13 @@ type
   StopHook* = proc(): Future[void] {.async: (raises: []), gcsafe.}
 
 proc buildLogosDeliveryStack(
-    wakuConf: WakuConf,
+    kernelConf: KernelConf,
     messagingConf: Opt[MessagingConf],
     channelsConf: Opt[ReliableChannelManagerConf],
     appCallbacks: AppCallbacks,
 ): Future[Result[LogosDelivery, string]] {.async.} =
   ## Mounts each layer iff its config object is given.
-  let waku = (await Waku.new(wakuConf, appCallbacks)).valueOr:
+  let waku = (await Waku.new(kernelConf, appCallbacks)).valueOr:
     return err("failed to create Waku: " & error)
 
   let messagingClient =
@@ -158,10 +158,8 @@ proc new*(
 ): Future[Result[LogosDelivery, string]] {.async.} =
   ## Builds the stack from a resolved per-layer config; each layer is
   ## mounted iff its config is present.
-  let wakuConf = conf.kernelConf.toWakuConf().valueOr:
-    return err("failed to handle the configuration: " & error)
   return await buildLogosDeliveryStack(
-    wakuConf, conf.messagingConf, conf.channelsConf, appCallbacks
+    conf.kernelConf, conf.messagingConf, conf.channelsConf, appCallbacks
   )
 
 proc new*(

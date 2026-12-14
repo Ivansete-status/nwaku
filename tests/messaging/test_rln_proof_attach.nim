@@ -21,9 +21,10 @@ import
   ../waku_rln_relay/utils_onchain,
   ../waku_rln_relay/rln/waku_rln_relay_utils
 import logos_delivery/conf/adaptors/node_conf_adaptor
+import ../testlib/resolved_conf
 
-proc testConf(): WakuConf =
-  defaultTestWakuNodeConf().toWakuConf().valueOr:
+proc testConf(): KernelConf =
+  defaultTestWakuNodeConf().resolveKernelConf().valueOr:
     raiseAssert error
 
 const TestEpochSizeSec = 1'u64

@@ -16,6 +16,7 @@ import
     [send_service {.all.}, send_processor, delivery_task]
 import ../testlib/[futures, testasync, wakunodeconf]
 import logos_delivery/conf/adaptors/node_conf_adaptor
+import ../testlib/resolved_conf
 
 ## Tests of the `deliver` of each task. A scripted processor stalls, fails or
 ## completes each task, and records what runs at the same time.
@@ -321,8 +322,8 @@ type SendOnErrorHook = ref object
   results: seq[Result[WakuMessageHash, SendError]]
   done: Future[void]
 
-proc testConf(): WakuConf =
-  defaultTestWakuNodeConf().toWakuConf().valueOr:
+proc testConf(): KernelConf =
+  defaultTestWakuNodeConf().resolveKernelConf().valueOr:
     raiseAssert error
 
 proc fixedEpochQuota(epoch: ref uint64, userMessageLimit: uint64): QuotaProvider =

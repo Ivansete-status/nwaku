@@ -10,7 +10,7 @@ import
   logos_delivery/waku/factory/[waku_conf, waku_conf_parts],
   tools/confutils/cli_args,
   ../kernel_conf,
-  ../network_presets, ./waku_conf_adaptor
+  ../network_presets
 
 logScope:
   topics = "conf"
@@ -308,8 +308,5 @@ proc resolveKernelConf*(n: NodeCliConf): Result[KernelConf, string] =
     return err("invalid kernel config: " & error)
   logConfigWarnings(n, k)
   return ok(k)
-
-proc toWakuConf*(n: NodeCliConf): Result[WakuConf, string] =
-  return (?n.resolveKernelConf()).toWakuConf()
 
 {.pop.}
