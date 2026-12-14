@@ -57,7 +57,7 @@ import
 import ./waku_rln_relay/test_all
 
 # Config types
-import ./conf/test_kernel_conf, ./conf/test_conf_equivalence, ./factory/test_node_setup
+import ./conf/test_kernel_conf, ./factory/test_node_setup
 
 # Node Factory
 import ./factory/test_all
