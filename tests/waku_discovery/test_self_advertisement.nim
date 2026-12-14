@@ -18,16 +18,16 @@ import
   logos_delivery/waku/waku_core
 import tools/confutils/cli_args
 import ../testlib/[fake_discovery, wakucore]
-import logos_delivery/waku/factory/waku_conf_bridge
+import ../testlib/resolved_conf
 
-proc confWith(flags: CapabilitiesBitfield): WakuConf =
+proc confWith(flags: CapabilitiesBitfield): Resolved =
   var conf = defaultKernelConf().valueOr:
     raiseAssert error
   conf.clusterId = Opt.some(16'u16)
-  var wakuConf = conf.toWakuConf().valueOr:
+  var wakuConf = conf.resolveAll().valueOr:
     raiseAssert error
-  wakuConf.wakuFlags = flags
-  wakuConf.subscribeShards = @[0'u16, 3'u16]
+  wakuConf.setup.wakuFlags = flags
+  wakuConf.setup.subscribeShards = @[0'u16, 3'u16]
   wakuConf
 
 const CoreFlags =
@@ -44,17 +44,18 @@ proc mixKeyBytes(): seq[byte] =
 proc mixKey(): Opt[Curve25519Key] =
   Opt.some(intoCurve25519Key(mixKeyBytes()))
 
-proc withMix(conf: WakuConf): WakuConf =
-  ## The node mounts mix. The builder sets the Mix flag whenever it does.
-  conf.mixConf = Opt.some(MixConf())
-  conf.wakuFlags = CapabilitiesBitfield(
-    byte(conf.wakuFlags) or byte(CapabilitiesBitfield.init(mix = true))
+proc withMix(r: Resolved): Resolved =
+  ## The node mounts mix. `NodeSetup.init` sets the Mix flag whenever it does.
+  var conf = r
+  conf.setup.mixConf = Opt.some(waku_conf.MixConf())
+  conf.setup.wakuFlags = CapabilitiesBitfield(
+    byte(conf.setup.wakuFlags) or byte(CapabilitiesBitfield.init(mix = true))
   )
   conf
 
 proc advertiseSelf(
     discoveries: seq[IPeerDiscovery],
-    conf: WakuConf,
+    conf: Resolved,
     shards: seq[uint16],
     mixKey = Opt.none(Curve25519Key),
 ) {.async.} =
@@ -62,7 +63,7 @@ proc advertiseSelf(
   ## it together: the delivery part when it serves something, and the mix part
   ## while it has a mix key to advertise.
   var parts: seq[GetSelfAdvert]
-  if conf.wakuFlags.isServiceNode():
+  if conf.setup.wakuFlags.isServiceNode():
     parts.add(deliveryAdvertPart(conf, shards))
   if mixKey.isSome():
     parts.add(mixAdvertPart(mixKey.get()))
@@ -248,7 +249,7 @@ suite "Delivery record into the peer store":
     shardTopic = Opt.some(PubsubTopic("/waku/2/rs/16/3"))
 
   proc discovered(
-      conf: WakuConf, shards = TestShards, peerId = $newTestSwitch().peerInfo.peerId
+      conf: Resolved, shards = TestShards, peerId = $newTestSwitch().peerInfo.peerId
   ): DiscoveredPeer =
     DiscoveredPeer(
       peerId: peerId,

@@ -50,7 +50,6 @@
 
 import std/[atomics, dynlib, json, os, osproc, strutils]
 import testutils/unittests
-import logos_delivery/waku/factory/waku_conf_bridge
 
 const
   RetOk = 0
