@@ -11,8 +11,8 @@ import
   logos_delivery/waku/factory/[node_factory, internal_config],
   logos_delivery/waku/discovery/self_advertisement,
   logos_delivery/conf/kernel_conf,
+  logos_delivery/conf/adaptors/node_conf_adaptor,
   logos_delivery/waku/factory/node_setup,
-  logos_delivery/waku/factory/[waku_conf, waku_conf_bridge],
   tools/confutils/cli_args
 
 export kernel_conf, node_setup
@@ -27,11 +27,9 @@ proc resolveAll*(k: KernelConf): Result[Resolved, string] =
   return ok(Resolved(kernel: k, setup: setup))
 
 proc resolveAll*(n: NodeCliConf): Result[Resolved, string] =
-  ## Temporary: goes through the builders until the front-ends map to `KernelConf`.
-  let w = n.toWakuConf().valueOr:
-    return err("could not build the config: " & error)
-  ?w.validate()
-  return ok(Resolved(kernel: w.toKernelConf(), setup: w.toNodeSetup()))
+  let k = KernelConf.init(n).valueOr:
+    return err("could not resolve the kernel config: " & error)
+  return k.resolveAll()
 
 # Test shortcuts that pass both halves of a `Resolved` to the kernel.
 

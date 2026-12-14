@@ -293,15 +293,22 @@ func init(T: typedesc[ProtocolsConf], cli: NodeCliConf): ProtocolsConf =
     ),
   )
 
-proc init*(T: typedesc[KernelConf], cli: NodeCliConf): Result[KernelConf, string] =
-  let preset = toNetworkPresetConf(cli.preset, cli.clusterId).valueOr:
+proc buildKernelConf(self: NodeCliConf): Result[KernelConf, string] =
+  let preset = toNetworkPresetConf(self.preset, self.clusterId).valueOr:
     return err("Error determining cluster from preset: " & $error)
   return ok(
     KernelConf(
-      networkConf: ?NetworkConf.init(cli, preset),
-      protocolsConf: ProtocolsConf.init(cli),
-      nodeConf: ?NodeConf.init(cli),
+      networkConf: ?NetworkConf.init(self, preset),
+      protocolsConf: ProtocolsConf.init(self),
+      nodeConf: ?NodeConf.init(self),
     )
   )
+
+proc init*(T: typedesc[KernelConf], cli: NodeCliConf): Result[KernelConf, string] =
+  ## The `KernelConf` of `cli`, warning about each flag it ignores.
+  let k = cli.buildKernelConf().valueOr:
+    return err("invalid kernel config: " & error)
+  logConfigWarnings(cli, k)
+  return ok(k)
 
 {.pop.}
