@@ -4,8 +4,10 @@ import results
 
 import logos_delivery/api/conf/modes
 import logos_delivery/api/conf/messaging_conf
+import logos_delivery/conf/kernel_conf as layer_kernel_conf
+import logos_delivery/conf/adaptors/node_conf_adaptor
 
-export modes, messaging_conf
+export modes, messaging_conf, layer_kernel_conf, node_conf_adaptor
 
 type LogosDeliveryConf* = object
   ## Aggregates the per-layer config objects. A layer is mounted iff its config
@@ -17,15 +19,20 @@ proc init*(T: type LogosDeliveryConf, kernelConf: KernelConf): LogosDeliveryConf
   return LogosDeliveryConf(kernelConf: kernelConf)
 
 proc init*(
+    T: type LogosDeliveryConf, kernelConf: NodeCliConf
+): ConfResult[LogosDeliveryConf] =
+  return ok(LogosDeliveryConf.init(?KernelConf.init(kernelConf)))
+
+proc init*(
     T: type LogosDeliveryConf,
-    kernelConf: KernelConf,
+    kernelConf: NodeCliConf,
     messagingConf: MessagingClientConf,
 ): ConfResult[LogosDeliveryConf] =
   ## A node with the Messaging API. An anonymity level above `None` mounts mix,
   ## because the send path can use only a mix that the node mounts. Without a
   ## level the node takes `presetAnonymityLevel(preset)`, unless it sets
   ## `mix=false`: then the level is `None`.
-  var kernel = NodeCliConf(kernelConf)
+  var kernel = kernelConf
   if messagingConf.mix.isSome():
     kernel.mix = messagingConf.mix
   var messaging = messagingConf
@@ -58,7 +65,7 @@ proc init*(
     kernel.mixKeyRotation = messagingConf.mixKeyRotation
   return ok(
     LogosDeliveryConf(
-      kernelConf: KernelConf(kernel), messagingConf: Opt.some(messaging)
+      kernelConf: ?KernelConf.init(kernel), messagingConf: Opt.some(messaging)
     )
   )
 
@@ -72,6 +79,6 @@ proc init*(
   ## `preset` shape the kernel conf. `init(kernelConf)` is the raw, kernel-only
   ## entry that takes a caller's config as-is.
   let kernelConf = ?toWakuNodeConf(messagingOverrides, mode, preset)
-  return LogosDeliveryConf.init(KernelConf(kernelConf), messagingOverrides)
+  return LogosDeliveryConf.init(kernelConf, messagingOverrides)
 
 {.pop.}
