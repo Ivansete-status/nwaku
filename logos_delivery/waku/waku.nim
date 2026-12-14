@@ -58,7 +58,7 @@ import
     waku_lightpush_legacy/client,
     waku_store/client,
   ],
-  ./factory/[node_setup, waku_conf, waku_conf_bridge],
+  ./factory/node_setup,
   ./factory/waku_state_info,
   ./waku_core/topics/shard_ids
 
@@ -217,14 +217,18 @@ proc clearNodeState(waku: Waku) =
   GetNodePeerInfo.clearProvider(waku.brokerCtx)
   GetDynamicBootstrapNodes.clearProvider(waku.brokerCtx)
 
-proc build(
-    T: type Waku,
-    conf: KernelConf,
-    setup: NodeSetup,
-    rng: crypto.Rng,
-    appCallbacks: AppCallbacks,
+proc new*(
+    T: type Waku, conf: KernelConf, appCallbacks: AppCallbacks = nil
 ): Future[Result[Waku, string]] {.async.} =
+  let rng = crypto.newRng()
   let brokerCtx = globalBrokerContext()
+
+  let log = conf.nodeConf.log
+  logging.setupLog(log.level, log.format, log.output).isOkOr:
+    return err("could not set up logging in Waku.new: " & error)
+
+  let setup = ?conf.resolve(rng)
+  conf.logConf(setup)
 
   let relay = newCircuitRelay(conf.nodeConf.transport.circuitRelayClient)
 
@@ -287,33 +291,6 @@ proc build(
     )
 
   ok(waku)
-
-proc new*(
-    T: type Waku, conf: KernelConf, appCallbacks: AppCallbacks = nil
-): Future[Result[Waku, string]] {.async.} =
-  let rng = crypto.newRng()
-
-  let log = conf.nodeConf.log
-  logging.setupLog(log.level, log.format, log.output).isOkOr:
-    return err("could not set up logging in Waku.new: " & error)
-
-  let setup = ?conf.resolve(rng)
-  conf.logConf(setup)
-  return await Waku.build(conf, setup, rng, appCallbacks)
-
-proc new*(
-    T: type Waku, wakuConf: WakuConf, appCallbacks: AppCallbacks = nil
-): Future[Result[Waku, string]] {.async.} =
-  ## Temporary: the builders still produce a `WakuConf`.
-  let rng = crypto.newRng()
-
-  logging.setupLog(wakuConf.logLevel, wakuConf.logFormat, wakuConf.logOutput).isOkOr:
-    return err("could not set up logging in Waku.new: " & error)
-
-  ?wakuConf.validate()
-  wakuConf.logConf()
-  return
-    await Waku.build(wakuConf.toKernelConf(), wakuConf.toNodeSetup(), rng, appCallbacks)
 
 proc getRunningNetConfig(waku: Waku): Future[Result[NetConfig, string]] {.async.} =
   let (tcpPort, websocketPort, quicPort) = getPorts(

@@ -35,8 +35,9 @@ import logos_delivery/waku/node/subscription_manager
 import logos_delivery/waku/waku
 import logos_delivery/waku/factory/waku_state_info
 import logos_delivery/messaging/messaging_client
+import logos_delivery/conf/messaging_conf
 import logos_delivery/messaging/messaging_client_lifecycle
-import logos_delivery/waku/factory/waku_conf_bridge
+import ../testlib/resolved_conf
 
 const MockDLow = 4 # Mocked GossipSub DLow value
 
@@ -461,12 +462,12 @@ suite "Health Monitor - events":
     # solely to satisfy Waku's {.requiresInit.} fields.
     let waku = Waku(
       node: nodeA,
-      conf: defaultTestWakuConf().toKernelConf(),
-      stateInfo: WakuStateInfo.init(nodeA, defaultTestWakuConf()),
+      conf: defaultTestKernelConf(),
+      stateInfo: WakuStateInfo.init(nodeA, defaultTestKernelConf()),
     )
-    let ds = MessagingClient
-      .new(MessagingClientConf(reliabilityEnabled: Opt.some(false)), waku)
-      .expect("Failed to create MessagingClient")
+    let ds = MessagingClient.new(MessagingConf(reliability: false), waku).expect(
+        "Failed to create MessagingClient"
+      )
     ds.start().expect("Failed to start MessagingClient")
 
     let monitorA = NodeHealthMonitor.new(nodeA)
@@ -574,12 +575,12 @@ suite "Health Monitor - events":
     # solely to satisfy Waku's {.requiresInit.} fields.
     let waku = Waku(
       node: nodeA,
-      conf: defaultTestWakuConf().toKernelConf(),
-      stateInfo: WakuStateInfo.init(nodeA, defaultTestWakuConf()),
+      conf: defaultTestKernelConf(),
+      stateInfo: WakuStateInfo.init(nodeA, defaultTestKernelConf()),
     )
-    let ds = MessagingClient
-      .new(MessagingClientConf(reliabilityEnabled: Opt.some(false)), waku)
-      .expect("Failed to create MessagingClient")
+    let ds = MessagingClient.new(MessagingConf(reliability: false), waku).expect(
+        "Failed to create MessagingClient"
+      )
     ds.start().expect("Failed to start MessagingClient")
     let subMgr = nodeA.subscriptionManager
 

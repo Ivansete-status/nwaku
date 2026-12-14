@@ -2,8 +2,8 @@
 
 import std/[sequtils, strutils, typedthreads]
 import results, stint, testutils/unittests
-import
-  logos_delivery/waku/factory/[preset_registry, waku_conf], tools/confutils/cli_args
+import logos_delivery/waku/factory/preset_registry, tools/confutils/cli_args
+import ../testlib/resolved_conf
 
 const
   LocalEntryNode =
@@ -64,17 +64,16 @@ suite "Preset registry - registered presets":
     conf.preset = "test.local-conf"
 
     ## When
-    let wakuConf = conf.toWakuConf().valueOr:
+    var wakuConf = conf.resolveAll().valueOr:
       raiseAssert error
 
     ## Then
-    require wakuConf.validate().isOk()
     check:
-      wakuConf.clusterId == 16
-      toSeq(wakuConf.shardingConf.shards) == @[32'u16]
-      wakuConf.staticNodes == @[LocalEntryNode]
-      wakuConf.dnsDiscoveryConf.isNone()
-      wakuConf.presetStoreNodes == @[LocalStoreNode]
+      wakuConf.kernel.networkConf.clusterId == 16
+      toSeq(wakuConf.kernel.networkConf.sharding.shards) == @[32'u16]
+      wakuConf.setup.staticNodes == @[LocalEntryNode]
+      wakuConf.setup.dnsDiscoveryConf.isNone()
+      wakuConf.kernel.networkConf.storeNodes == @[LocalStoreNode]
 
   test "registering a name again replaces the preset":
     require registerPreset("test.replaced", LocalPreset).isOk()
@@ -138,6 +137,11 @@ suite "Preset registry - registered presets":
       registerPreset(
         "test.invalid",
         """{"ClusterId": 1, "maxMessageSize": "1KiB", "shardingConf": [0]}""",
+      ),
+      registerPreset(
+        "test.invalid",
+        """{"clusterId": 1, "maxMessageSize": "1KiB", "shardingConf": [0], """ &
+          """"entryNodes": ["nodes.example.org"]}""",
       ),
       registerPreset("", LocalPreset),
     ]
