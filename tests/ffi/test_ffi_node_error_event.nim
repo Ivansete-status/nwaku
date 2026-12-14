@@ -17,6 +17,7 @@
 import std/[atomics, dynlib, json, os, strutils]
 import testutils/unittests
 import libp2p/[crypto/crypto, crypto/secp, peerid]
+import logos_delivery/waku/factory/waku_conf_bridge
 
 const
   RetOk = 0

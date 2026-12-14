@@ -188,7 +188,8 @@ suite "LogosDelivery - entry layer selection":
 
     # The node keeps the relay handler of the first mount for each shard.
     let shard = $RelayShard(
-      clusterId: node.waku.conf.clusterId, shardId: node.waku.conf.subscribeShards[0]
+      clusterId: node.waku.conf.networkConf.clusterId,
+      shardId: node.waku.setup.subscribeShards[0],
     )
     let message = fakeWakuMessage(payload = "after-restart")
     check node.waku.node.legacyAppHandlers.hasKey(shard)
@@ -769,7 +770,7 @@ suite "LogosDelivery - configured shards":
         raiseAssert "stop failed: " & error
 
     discard reconcileEnrAddrs(
-      node.waku.node, node.waku.conf.nodeKey, node.waku.wakuDiscv5
+      node.waku.node, node.waku.setup.nodeKey, node.waku.wakuDiscv5
     ).valueOr:
       raiseAssert "reconcile failed: " & error
 

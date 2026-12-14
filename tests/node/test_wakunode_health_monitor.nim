@@ -36,6 +36,7 @@ import logos_delivery/waku/waku
 import logos_delivery/waku/factory/waku_state_info
 import logos_delivery/messaging/messaging_client
 import logos_delivery/messaging/messaging_client_lifecycle
+import logos_delivery/waku/factory/waku_conf_bridge
 
 const MockDLow = 4 # Mocked GossipSub DLow value
 
@@ -460,7 +461,7 @@ suite "Health Monitor - events":
     # solely to satisfy Waku's {.requiresInit.} fields.
     let waku = Waku(
       node: nodeA,
-      conf: defaultTestWakuConf(),
+      conf: defaultTestWakuConf().toKernelConf(),
       stateInfo: WakuStateInfo.init(nodeA, defaultTestWakuConf()),
     )
     let ds = MessagingClient
@@ -573,7 +574,7 @@ suite "Health Monitor - events":
     # solely to satisfy Waku's {.requiresInit.} fields.
     let waku = Waku(
       node: nodeA,
-      conf: defaultTestWakuConf(),
+      conf: defaultTestWakuConf().toKernelConf(),
       stateInfo: WakuStateInfo.init(nodeA, defaultTestWakuConf()),
     )
     let ds = MessagingClient
