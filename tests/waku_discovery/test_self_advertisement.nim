@@ -18,6 +18,7 @@ import
   logos_delivery/waku/waku_core
 import tools/confutils/cli_args
 import ../testlib/[fake_discovery, wakucore]
+import logos_delivery/waku/factory/waku_conf_bridge
 
 proc confWith(flags: CapabilitiesBitfield): WakuConf =
   var conf = defaultKernelConf().valueOr:

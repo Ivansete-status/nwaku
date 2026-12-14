@@ -20,6 +20,7 @@ import
   ],
   tools/confutils/cli_args,
   ../testlib/[wakucore, wakunode, testasync, fake_discovery]
+import logos_delivery/waku/factory/waku_conf_bridge
 
 suite "Waku Mix - key rotation":
   ## With key rotation, mix generates this node's mix keys, and the keys of other

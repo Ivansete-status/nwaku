@@ -312,13 +312,13 @@ suite "Node app - Waku initialization":
 
     (waitFor waku.start()).isOkOr:
       raiseAssert error
-    let port = waku.conf.metricsServerConf.get().httpPort
+    let port = waku.conf.nodeConf.metrics.get().httpPort
     (waitFor waku.stop()).isOkOr:
       raiseAssert error
 
     check:
       (waitFor waku.start()).isOk()
-      waku.conf.metricsServerConf.get().httpPort == port
+      waku.conf.nodeConf.metrics.get().httpPort == port
       (waitFor waku.stop()).isOk()
       not waku.node.started
 

@@ -18,6 +18,7 @@ import
   logos_delivery/waku/[factory/waku_conf, waku_enr/capabilities],
   tools/confutils/cli_args,
   ../testlib/[wakucore, wakunode, testasync]
+import logos_delivery/waku/factory/waku_conf_bridge
 
 ## The default deployment binds 0.0.0.0. switch.start resolves peerInfo.addrs
 ## before it starts ServiceDiscovery. The node advertises its services after.

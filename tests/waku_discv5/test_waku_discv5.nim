@@ -20,7 +20,6 @@ import
     net/net_config,
     waku_enr/capabilities,
     factory/conf_builder/conf_builder,
-    factory/internal_config,
     waku,
     waku_node,
     node/enr_addresses,
@@ -29,6 +28,7 @@ import
   ../testlib/[wakucore, testasync, futures, wakunode, testutils],
   ../waku_enr/utils,
   ./utils as discv5_utils
+import logos_delivery/waku/factory/waku_conf_bridge
 
 suite "Waku Discovery v5":
   const validEnr =
@@ -554,11 +554,11 @@ suite "Waku Discovery v5":
       discard setupDiscoveryV5(
         waku.node.enr,
         waku.node.peerManager,
-        waku.conf.discv5Conf.get(),
+        waku.setup.discv5Conf.get(),
         waku.dynamicBootstrapNodes,
         waku.rng,
-        waku.conf.nodeKey,
-        waku.conf.endpointConf.p2pListenAddress,
+        waku.setup.nodeKey,
+        waku.setup.endpointConf.p2pListenAddress,
       ).valueOr:
         raiseAssert "failed setup discv5 in test: " & $error
 
@@ -587,8 +587,8 @@ suite "Waku Discovery v5":
         conf.discv5Conf.get(),
         waku.dynamicBootstrapNodes,
         waku.rng,
-        waku.conf.nodeKey,
-        waku.conf.endpointConf.p2pListenAddress,
+        waku.setup.nodeKey,
+        waku.setup.endpointConf.p2pListenAddress,
       ).valueOr:
         raiseAssert "failed setup discv5 in test: " & $error
 

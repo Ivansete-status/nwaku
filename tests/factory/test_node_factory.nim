@@ -37,8 +37,8 @@ import
   logos_delivery/waku/node/subscription_manager,
   logos_delivery/waku/waku_peer_exchange/protocol,
   logos_delivery/waku/rln/rln_lez/transport,
-  logos_delivery/waku/factory/
-    [node_factory, internal_config, networks_config, conf_builder/conf_builder]
+  logos_delivery/waku/factory/[networks_config, conf_builder/conf_builder]
+import logos_delivery/waku/factory/waku_conf_bridge
 
 proc servicePeerGauge(codec: string): float64 =
   try:
