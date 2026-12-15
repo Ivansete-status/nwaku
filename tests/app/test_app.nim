@@ -17,7 +17,7 @@ suite "Node app - Waku":
     ## Given
     let conf = defaultTestKernelConf().resolveAll().get()
 
-    let waku = (waitFor Waku.new(conf.kernel)).valueOr:
+    let waku = (waitFor Waku.new(conf)).valueOr:
       raiseAssert error
 
     ## When
@@ -31,7 +31,7 @@ suite "Node app - Waku":
     ## Given
     let conf = defaultTestKernelConf().resolveAll().get()
 
-    let waku = (waitFor Waku.new(conf.kernel)).valueOr:
+    let waku = (waitFor Waku.new(conf)).valueOr:
       raiseAssert error
 
     ## When
@@ -39,16 +39,16 @@ suite "Node app - Waku":
 
     ## Then
     check:
-      maxMessageSize == $conf.kernel.networkConf.maxMessageSizeBytes
+      maxMessageSize == $conf.networkConf.maxMessageSizeBytes
 
   test "store nodes should be reported from node info":
     ## Given
     var conf = defaultTestKernelConf().resolveAll().get()
-    conf.kernel.networkConf.storeNodes = @[
+    conf.networkConf.storeNodes = @[
       "/dns4/store-01.example.com/tcp/30303/p2p/16Uiu2HAmAUdrQ3uwzuE4Gy4D56hX6uLKEeerJAnhKEHZ3DxF1EfT"
     ]
 
-    let waku = (waitFor Waku.new(conf.kernel)).valueOr:
+    let waku = (waitFor Waku.new(conf)).valueOr:
       raiseAssert error
 
     ## When
@@ -56,13 +56,13 @@ suite "Node app - Waku":
 
     ## Then
     check:
-      parseJson(storeNodes).to(seq[string]) == conf.kernel.networkConf.storeNodes
+      parseJson(storeNodes).to(seq[string]) == conf.networkConf.storeNodes
 
   test "store nodes should be an empty list without a preset":
     ## Given
     let conf = defaultTestKernelConf().resolveAll().get()
 
-    let waku = (waitFor Waku.new(conf.kernel)).valueOr:
+    let waku = (waitFor Waku.new(conf)).valueOr:
       raiseAssert error
 
     ## When
@@ -77,13 +77,13 @@ suite "Node app - Waku":
     ## must see it.
     ## Given
     var conf = defaultTestKernelConf().resolveAll().get()
-    conf.kernel.networkConf.storeNodes = @[
+    conf.networkConf.storeNodes = @[
       "/dns4/store-01.example.com/tcp/30303/p2p/16Uiu2HAmAUdrQ3uwzuE4Gy4D56hX6uLKEeerJAnhKEHZ3DxF1EfT"
     ]
-    conf.kernel.protocolsConf.store.storeNode =
+    conf.protocolsConf.store.storeNode =
       "/dns4/store-02.example.com/tcp/30303/p2p/16Uiu2HAm9aDJPkhGxc2SFcEACTFdZ91Q5TJjp76qZEhq9iF59x7R"
 
-    let waku = (waitFor Waku.new(conf.kernel)).valueOr:
+    let waku = (waitFor Waku.new(conf)).valueOr:
       raiseAssert error
 
     ## When
@@ -92,19 +92,19 @@ suite "Node app - Waku":
     ## Then
     check:
       parseJson(storeNodes).to(seq[string]) ==
-        conf.kernel.networkConf.storeNodes & conf.kernel.protocolsConf.store.storeNode
+        conf.networkConf.storeNodes & conf.protocolsConf.store.storeNode
 
   test "store nodes should list a storenode from the preset once":
     ## A user can set one of the preset's store nodes as `storenode`.
     ## Given
     var conf = defaultTestKernelConf().resolveAll().get()
-    conf.kernel.networkConf.storeNodes = @[
+    conf.networkConf.storeNodes = @[
       "/dns4/store-01.example.com/tcp/30303/p2p/16Uiu2HAmAUdrQ3uwzuE4Gy4D56hX6uLKEeerJAnhKEHZ3DxF1EfT",
       "/dns4/store-02.example.com/tcp/30303/p2p/16Uiu2HAm9aDJPkhGxc2SFcEACTFdZ91Q5TJjp76qZEhq9iF59x7R",
     ]
-    conf.kernel.protocolsConf.store.storeNode = conf.kernel.networkConf.storeNodes[1]
+    conf.protocolsConf.store.storeNode = conf.networkConf.storeNodes[1]
 
-    let waku = (waitFor Waku.new(conf.kernel)).valueOr:
+    let waku = (waitFor Waku.new(conf)).valueOr:
       raiseAssert error
 
     ## When
@@ -112,13 +112,13 @@ suite "Node app - Waku":
 
     ## Then
     check:
-      parseJson(storeNodes).to(seq[string]) == conf.kernel.networkConf.storeNodes
+      parseJson(storeNodes).to(seq[string]) == conf.networkConf.storeNodes
 
   test "is running should follow start and stop":
     ## Given
     let conf = defaultTestKernelConf().resolveAll().get()
 
-    let waku = (waitFor Waku.new(conf.kernel)).valueOr:
+    let waku = (waitFor Waku.new(conf)).valueOr:
       raiseAssert error
 
     ## When
@@ -140,9 +140,9 @@ suite "Node app - Waku initialization":
   test "peer persistence setup should be successfully mounted":
     ## Given
     var conf = defaultTestKernelConf().resolveAll().get()
-    conf.kernel.nodeConf.peerManager.peerPersistence = true
+    conf.nodeConf.peerManager.peerPersistence = true
 
-    let waku = (waitFor Waku.new(conf.kernel)).valueOr:
+    let waku = (waitFor Waku.new(conf)).valueOr:
       raiseAssert error
 
     check:
@@ -153,7 +153,7 @@ suite "Node app - Waku initialization":
     var conf = defaultTestKernelConf().resolveAll().get()
 
     ## When
-    var waku = (waitFor Waku.new(conf.kernel)).valueOr:
+    var waku = (waitFor Waku.new(conf)).valueOr:
       raiseAssert error
 
     (waitFor waku.start()).isOkOr:
@@ -197,7 +197,7 @@ suite "Node app - Waku initialization":
     ## Deleting the onCommittedAddresses callback fails this.
     ## So does setting it after the first refresh.
     var conf = defaultTestKernelConf().resolveAll().get()
-    var waku = (waitFor Waku.new(conf.kernel)).valueOr:
+    var waku = (waitFor Waku.new(conf)).valueOr:
       raiseAssert error
     (waitFor waku.start()).isOkOr:
       raiseAssert error
@@ -224,10 +224,10 @@ suite "Node app - Waku initialization":
   test "app properly handles dynamic port configuration":
     ## Given
     var conf = defaultTestKernelConf().resolveAll().get()
-    conf.setup.endpointConf.p2pTcpPort = Port(0)
+    conf.nodeConf.transport.tcpPort = Port(0)
 
     ## When
-    var waku = (waitFor Waku.new(conf.kernel)).valueOr:
+    var waku = (waitFor Waku.new(conf)).valueOr:
       raiseAssert error
 
     (waitFor waku.start()).isOkOr:
@@ -272,12 +272,12 @@ suite "Node app - Waku initialization":
       raiseAssert error
 
     check:
-      conf.setup.endpointConf.p2pTcpPort == Port(0)
-      conf.setup.discv5Conf.get().udpPort == Port(0)
-      conf.kernel.nodeConf.metrics.get().httpPort == Port(0)
-      conf.kernel.nodeConf.transport.websocket.get().port == Port(0)
+      conf.nodeConf.transport.endpointConf().get().p2pTcpPort == Port(0)
+      conf.discv5Conf().get().get().udpPort == Port(0)
+      conf.nodeConf.metrics.get().httpPort == Port(0)
+      conf.nodeConf.transport.websocket.get().port == Port(0)
 
-    var waku = (waitFor Waku.new(conf.kernel)).valueOr:
+    var waku = (waitFor Waku.new(conf)).valueOr:
       raiseAssert error
     defer:
       (waitFor waku.stop()).isOkOr:
@@ -306,7 +306,7 @@ suite "Node app - Waku initialization":
     let conf = kernelConf.resolveAll().valueOr:
       raiseAssert error
 
-    var waku = (waitFor Waku.new(conf.kernel)).valueOr:
+    var waku = (waitFor Waku.new(conf)).valueOr:
       raiseAssert error
 
     (waitFor waku.start()).isOkOr:
@@ -335,7 +335,7 @@ suite "Node app - Waku initialization":
     let conf = kernelConf.resolveAll().valueOr:
       raiseAssert error
 
-    var waku = (waitFor Waku.new(conf.kernel)).valueOr:
+    var waku = (waitFor Waku.new(conf)).valueOr:
       raiseAssert error
 
     check:
@@ -390,9 +390,9 @@ suite "Node app - Waku initialization":
 
     let conf = kernelConf.resolveAll().valueOr:
       raiseAssert error
-    check conf.setup.quicConf.get().port == Port(0)
+    check conf.nodeConf.transport.quicConf().get().port == Port(0)
 
-    var waku = (waitFor Waku.new(conf.kernel)).valueOr:
+    var waku = (waitFor Waku.new(conf)).valueOr:
       raiseAssert error
     defer:
       (waitFor waku.stop()).isOkOr:

@@ -22,20 +22,20 @@ suite "Waku NetConfig":
     let wakuFlags = defaultTestWakuFlags()
 
     let netConfigRes = NetConfig.init(
-      bindIp = conf.setup.endpointConf.p2pListenAddress,
-      bindPort = conf.setup.endpointConf.p2pTcpPort,
+      bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
+      bindPort = conf.nodeConf.transport.endpointConf().get().p2pTcpPort,
       extIp = Opt.none(IpAddress),
       extPort = Opt.none(Port),
       extMultiAddrs = @[],
       wsBindPort =
-        if conf.kernel.nodeConf.transport.websocket.isSome():
-          Opt.some(conf.kernel.nodeConf.transport.websocket.get().port)
+        if conf.nodeConf.transport.websocket.isSome():
+          Opt.some(conf.nodeConf.transport.websocket.get().port)
         else:
           Opt.none(Port),
-      wsEnabled = conf.kernel.nodeConf.transport.websocket.isSome(),
+      wsEnabled = conf.nodeConf.transport.websocket.isSome(),
       wssEnabled =
-        if conf.kernel.nodeConf.transport.websocket.isSome():
-          conf.kernel.nodeConf.transport.websocket.get().secureConf.isSome()
+        if conf.nodeConf.transport.websocket.isSome():
+          conf.nodeConf.transport.websocket.get().secureConf.isSome()
         else:
           false,
       dns4DomainName = Opt.none(string),
@@ -50,8 +50,8 @@ suite "Waku NetConfig":
     let conf = defaultTestKernelConf().resolveAll().get()
 
     let netConfigRes = NetConfig.init(
-      bindIp = conf.setup.endpointConf.p2pListenAddress,
-      bindPort = conf.setup.endpointConf.p2pTcpPort,
+      bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
+      bindPort = conf.nodeConf.transport.endpointConf().get().p2pTcpPort,
     )
 
     assert netConfigRes.isOk(), $netConfigRes.error
@@ -62,7 +62,7 @@ suite "Waku NetConfig":
       netConfig.announcedAddresses.len == 1 # Only bind address should be present
       netConfig.announcedAddresses[0] ==
         ip4TcpEndPoint(
-          conf.setup.endpointConf.p2pListenAddress, conf.setup.endpointConf.p2pTcpPort
+          conf.nodeConf.transport.endpointConf().get().p2pListenAddress, conf.nodeConf.transport.endpointConf().get().p2pTcpPort
         )
 
   asyncTest "AnnouncedAddresses contains external address if extIp/Port are provided":
@@ -72,8 +72,8 @@ suite "Waku NetConfig":
       extPort = Port(1234)
 
     let netConfigRes = NetConfig.init(
-      bindIp = conf.setup.endpointConf.p2pListenAddress,
-      bindPort = conf.setup.endpointConf.p2pTcpPort,
+      bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
+      bindPort = conf.nodeConf.transport.endpointConf().get().p2pTcpPort,
       extIp = Opt.some(extIp),
       extPort = Opt.some(extPort),
     )
@@ -93,8 +93,8 @@ suite "Waku NetConfig":
       extPort = Port(1234)
 
     let netConfigRes = NetConfig.init(
-      bindIp = conf.setup.endpointConf.p2pListenAddress,
-      bindPort = conf.setup.endpointConf.p2pTcpPort,
+      bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
+      bindPort = conf.nodeConf.transport.endpointConf().get().p2pTcpPort,
       dns4DomainName = Opt.some(dns4DomainName),
       extPort = Opt.some(extPort),
     )
@@ -115,8 +115,8 @@ suite "Waku NetConfig":
       extMultiAddrs = @[ip4TcpEndPoint(extIp, extPort)]
 
     let netConfigRes = NetConfig.init(
-      bindIp = conf.setup.endpointConf.p2pListenAddress,
-      bindPort = conf.setup.endpointConf.p2pTcpPort,
+      bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
+      bindPort = conf.nodeConf.transport.endpointConf().get().p2pTcpPort,
       extMultiAddrs = extMultiAddrs,
     )
 
@@ -131,12 +131,12 @@ suite "Waku NetConfig":
   asyncTest "Operator QUIC extMultiAddr suppresses the auto QUIC address":
     let
       conf = defaultTestKernelConf().resolveAll().get()
-      bindPort = conf.setup.endpointConf.p2pTcpPort
+      bindPort = conf.nodeConf.transport.endpointConf().get().p2pTcpPort
       operatorQuic = ipQuicEndPoint(parseIpAddress("1.2.3.4"), Port(9999))
 
     # no operator quic addr: node auto-announces its bind-port quic addr
     let autoRes = NetConfig.init(
-      bindIp = conf.setup.endpointConf.p2pListenAddress,
+      bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
       bindPort = bindPort,
       quicEnabled = true,
       quicBindPort = Opt.some(bindPort),
@@ -146,7 +146,7 @@ suite "Waku NetConfig":
 
     # operator quic addr given: auto bind-port addr suppressed, only theirs remains
     let opRes = NetConfig.init(
-      bindIp = conf.setup.endpointConf.p2pListenAddress,
+      bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
       bindPort = bindPort,
       quicEnabled = true,
       quicBindPort = Opt.some(bindPort),
@@ -166,8 +166,8 @@ suite "Waku NetConfig":
       natQuicPort = Port(9999) # external UDP port a NAT (UPnP/PMP) mapped for us
 
     let netConfigRes = NetConfig.init(
-      bindIp = conf.setup.endpointConf.p2pListenAddress,
-      bindPort = conf.setup.endpointConf.p2pTcpPort,
+      bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
+      bindPort = conf.nodeConf.transport.endpointConf().get().p2pTcpPort,
       extIp = Opt.some(extIp),
       extPort = Opt.some(Port(1234)),
       quicEnabled = true,
@@ -190,8 +190,8 @@ suite "Waku NetConfig":
       extPort = Port(1234)
 
     let netConfigRes = NetConfig.init(
-      bindIp = conf.setup.endpointConf.p2pListenAddress,
-      bindPort = conf.setup.endpointConf.p2pTcpPort,
+      bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
+      bindPort = conf.nodeConf.transport.endpointConf().get().p2pTcpPort,
       dns4DomainName = Opt.some(dns4DomainName),
       extIp = Opt.some(extIp),
       extPort = Opt.some(extPort),
@@ -213,8 +213,8 @@ suite "Waku NetConfig":
       dns4Address = dns4TcpEndPoint(dns4DomainName, extPort)
 
     let netConfigRes = NetConfig.init(
-      bindIp = conf.setup.endpointConf.p2pListenAddress,
-      bindPort = conf.setup.endpointConf.p2pTcpPort,
+      bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
+      bindPort = conf.nodeConf.transport.endpointConf().get().p2pTcpPort,
       dns4DomainName = Opt.some(dns4DomainName),
       extPort = Opt.some(extPort),
       extMultiAddrs = @[dns4Address],
@@ -241,8 +241,8 @@ suite "Waku NetConfig":
     var wssEnabled = false
 
     var netConfigRes = NetConfig.init(
-      bindIp = conf.setup.endpointConf.p2pListenAddress,
-      bindPort = conf.setup.endpointConf.p2pTcpPort,
+      bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
+      bindPort = conf.nodeConf.transport.endpointConf().get().p2pTcpPort,
       wsEnabled = true,
       wssEnabled = wssEnabled,
     )
@@ -255,8 +255,8 @@ suite "Waku NetConfig":
       netConfig.announcedAddresses.len == 2 # Bind address + wsHostAddress
       netConfig.announcedAddresses[1] == (
         ip4TcpEndPoint(
-          conf.setup.endpointConf.p2pListenAddress,
-          conf.kernel.nodeConf.transport.websocket.get().port,
+          conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
+          conf.nodeConf.transport.websocket.get().port,
         ) & wsFlag(wssEnabled)
       )
 
@@ -265,8 +265,8 @@ suite "Waku NetConfig":
     wssEnabled = true
 
     netConfigRes = NetConfig.init(
-      bindIp = conf.setup.endpointConf.p2pListenAddress,
-      bindPort = conf.setup.endpointConf.p2pTcpPort,
+      bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
+      bindPort = conf.nodeConf.transport.endpointConf().get().p2pTcpPort,
       wsEnabled = true,
       wssEnabled = wssEnabled,
     )
@@ -279,8 +279,8 @@ suite "Waku NetConfig":
       netConfig.announcedAddresses.len == 2 # Bind address + wsHostAddress
       netConfig.announcedAddresses[1] == (
         ip4TcpEndPoint(
-          conf.setup.endpointConf.p2pListenAddress,
-          conf.kernel.nodeConf.transport.websocket.get().port,
+          conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
+          conf.nodeConf.transport.websocket.get().port,
         ) & wsFlag(wssEnabled)
       )
 
@@ -297,8 +297,8 @@ suite "Waku NetConfig":
       wssEnabled = false
 
     let netConfigRes = NetConfig.init(
-      bindIp = conf.setup.endpointConf.p2pListenAddress,
-      bindPort = conf.setup.endpointConf.p2pTcpPort,
+      bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
+      bindPort = conf.nodeConf.transport.endpointConf().get().p2pTcpPort,
       extIp = Opt.some(extIp),
       extPort = Opt.some(extPort),
       wsEnabled = true,
@@ -312,7 +312,7 @@ suite "Waku NetConfig":
     check:
       netConfig.announcedAddresses.len == 2 # External address + wsHostAddress
       netConfig.announcedAddresses[1] == (
-        ip4TcpEndPoint(extIp, conf.kernel.nodeConf.transport.websocket.get().port) &
+        ip4TcpEndPoint(extIp, conf.nodeConf.transport.websocket.get().port) &
         wsFlag(wssEnabled)
       )
 
@@ -329,8 +329,8 @@ suite "Waku NetConfig":
       wssEnabled = false
 
     let netConfigRes = NetConfig.init(
-      bindIp = conf.setup.endpointConf.p2pListenAddress,
-      bindPort = conf.setup.endpointConf.p2pTcpPort,
+      bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
+      bindPort = conf.nodeConf.transport.endpointConf().get().p2pTcpPort,
       dns4DomainName = Opt.some(dns4DomainName),
       extPort = Opt.some(extPort),
       wsEnabled = true,
@@ -345,7 +345,7 @@ suite "Waku NetConfig":
       netConfig.announcedAddresses.len == 2 # Bind address + wsHostAddress
       netConfig.announcedAddresses[1] == (
         dns4TcpEndPoint(
-          dns4DomainName, conf.kernel.nodeConf.transport.websocket.get().port
+          dns4DomainName, conf.nodeConf.transport.websocket.get().port
         ) & wsFlag(wssEnabled)
       )
 
@@ -363,8 +363,8 @@ suite "Waku NetConfig":
       wssEnabled = false
 
     let netConfigRes = NetConfig.init(
-      bindIp = conf.setup.endpointConf.p2pListenAddress,
-      bindPort = conf.setup.endpointConf.p2pTcpPort,
+      bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
+      bindPort = conf.nodeConf.transport.endpointConf().get().p2pTcpPort,
       dns4DomainName = Opt.some(dns4DomainName),
       extIp = Opt.some(extIp),
       extPort = Opt.some(extPort),
@@ -381,7 +381,7 @@ suite "Waku NetConfig":
       netConfig.announcedAddresses[0] == dns4TcpEndPoint(dns4DomainName, extPort)
       netConfig.announcedAddresses[1] == (
         dns4TcpEndPoint(
-          dns4DomainName, conf.kernel.nodeConf.transport.websocket.get().port
+          dns4DomainName, conf.nodeConf.transport.websocket.get().port
         ) & wsFlag(wssEnabled)
       )
 
@@ -450,8 +450,8 @@ suite "Waku NetConfig":
       extPort = Port(1234)
 
     let netConfigRes = NetConfig.init(
-      bindIp = conf.setup.endpointConf.p2pListenAddress,
-      bindPort = conf.setup.endpointConf.p2pTcpPort,
+      bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
+      bindPort = conf.nodeConf.transport.endpointConf().get().p2pTcpPort,
       extIp = Opt.some(extIp),
       extPort = Opt.some(extPort),
     )
@@ -471,8 +471,8 @@ suite "Waku NetConfig":
       extPort = Port(1234)
 
     let netConfigRes = NetConfig.init(
-      bindIp = conf.setup.endpointConf.p2pListenAddress,
-      bindPort = conf.setup.endpointConf.p2pTcpPort,
+      bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
+      bindPort = conf.nodeConf.transport.endpointConf().get().p2pTcpPort,
       dns4DomainName = Opt.some(dns4DomainName),
       extPort = Opt.some(extPort),
     )
@@ -494,8 +494,8 @@ suite "Waku NetConfig":
       extMultiAddrs = @[(ip4TcpEndPoint(extAddIp, extAddPort) & wsFlag(wssEnabled))]
 
     var netConfigRes = NetConfig.init(
-      bindIp = conf.setup.endpointConf.p2pListenAddress,
-      bindPort = conf.setup.endpointConf.p2pTcpPort,
+      bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
+      bindPort = conf.nodeConf.transport.endpointConf().get().p2pTcpPort,
       extMultiAddrs = extMultiAddrs,
       wsEnabled = wsEnabled,
     )
@@ -513,8 +513,8 @@ suite "Waku NetConfig":
     extMultiAddrs = @[(ip4TcpEndPoint(extAddIp, extAddPort) & wsFlag(wssEnabled))]
 
     netConfigRes = NetConfig.init(
-      bindIp = conf.setup.endpointConf.p2pListenAddress,
-      bindPort = conf.setup.endpointConf.p2pTcpPort,
+      bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
+      bindPort = conf.nodeConf.transport.endpointConf().get().p2pTcpPort,
       extMultiAddrs = extMultiAddrs,
       wssEnabled = wssEnabled,
     )
@@ -535,8 +535,8 @@ suite "Waku NetConfig":
       extMultiAddrs = @[ip4TcpEndPoint(extAddIp, extAddPort)]
 
     let netConfigRes = NetConfig.init(
-      bindIp = conf.setup.endpointConf.p2pListenAddress,
-      bindPort = conf.setup.endpointConf.p2pTcpPort,
+      bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress,
+      bindPort = conf.nodeConf.transport.endpointConf().get().p2pTcpPort,
       quicEnabled = true,
       quicBindPort = Opt.some(Port(60000)),
       extMultiAddrs = extMultiAddrs,

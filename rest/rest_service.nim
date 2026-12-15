@@ -308,6 +308,8 @@ proc mount*(self: RestService, node: LogosDelivery): Result[void, string] =
 
   let waku = node.waku
   let conf = waku.conf
+  let subscribeShards = conf.subscribeShards().valueOr:
+    return err("could not derive the subscribed shards for REST: " & error)
   let firstMount = self.relayCache.isNil()
   if firstMount:
     self.relayCache =
@@ -319,9 +321,9 @@ proc mount*(self: RestService, node: LogosDelivery): Result[void, string] =
     waku.wakuDiscv5,
     conf.nodeConf.rest.get(),
     conf.protocolsConf.relay,
-    waku.setup.lightPush,
+    conf.protocolsConf.lightpushService(),
     conf.networkConf.clusterId,
-    waku.setup.subscribeShards,
+    subscribeShards,
     conf.nodeConf.subscriptions.contentTopics,
     self.relayCache,
     self.filterCache,

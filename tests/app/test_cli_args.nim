@@ -36,8 +36,8 @@ suite "Waku external config - default values":
 
     ## Then
     let conf = res.get()
-    check conf.kernel.networkConf.sharding.kind == defaultShardingMode
-    check conf.setup.subscribeShards == defaultSubscribeShards
+    check conf.networkConf.sharding.kind == defaultShardingMode
+    check conf.subscribeShards().get() == defaultSubscribeShards
 
   test "Default shards value in static sharding":
     ## Setup
@@ -53,7 +53,7 @@ suite "Waku external config - default values":
 
     ## Then
     let conf = res.get()
-    check conf.setup.subscribeShards == defaultSubscribeShards
+    check conf.subscribeShards().get() == defaultSubscribeShards
 
   test "Max message size follows the preset when not given":
     ## Given
@@ -70,8 +70,8 @@ suite "Waku external config - default values":
 
     ## Then
     check:
-      statusRes.get().kernel.networkConf.maxMessageSizeBytes == 1024'u64 * 1024
-      explicitRes.get().kernel.networkConf.maxMessageSizeBytes == 200'u64 * 1024
+      statusRes.get().networkConf.maxMessageSizeBytes == 1024'u64 * 1024
+      explicitRes.get().networkConf.maxMessageSizeBytes == 200'u64 * 1024
 
   test "Default entry layer is kernel":
     ## Given
@@ -98,23 +98,23 @@ suite "Waku external config - apply preset":
 
     ## Then
     let conf = res.get()
-    check conf.kernel.networkConf.maxMessageSizeBytes ==
+    check conf.networkConf.maxMessageSizeBytes ==
       uint64(parseCorrectMsgSize(expectedConf.maxMessageSize))
-    check conf.kernel.networkConf.clusterId == expectedConf.clusterId
-    check conf.setup.rlnEvmConf.isSome() == expectedConf.rlnRelay
-    if conf.setup.rlnEvmConf.isSome():
-      let rlnEvmConf = conf.setup.rlnEvmConf.get()
+    check conf.networkConf.clusterId == expectedConf.clusterId
+    check conf.rlnEvmConf().get().isSome() == expectedConf.rlnRelay
+    if conf.rlnEvmConf().get().isSome():
+      let rlnEvmConf = conf.rlnEvmConf().get().get()
       check rlnEvmConf.ethContractAddress == expectedConf.rlnRelayEthContractAddress
       check rlnEvmConf.dynamic == expectedConf.rlnRelayDynamic
       check rlnEvmConf.chainId == expectedConf.rlnRelayChainId
       check rlnEvmConf.epochSizeSec == expectedConf.rlnEpochSizeSec
       check rlnEvmConf.userMessageLimit == expectedConf.rlnRelayUserMessageLimit
-      check conf.kernel.networkConf.sharding.kind == expectedConf.shardingConf.kind
-      check conf.kernel.networkConf.sharding.numShards ==
+      check conf.networkConf.sharding.kind == expectedConf.shardingConf.kind
+      check conf.networkConf.sharding.numShards ==
         expectedConf.shardingConf.numShards
-    check conf.setup.discv5Conf.isSome() == expectedConf.discv5Discovery
-    if conf.setup.discv5Conf.isSome():
-      let discv5Conf = conf.setup.discv5Conf.get()
+    check conf.discv5Conf().get().isSome() == expectedConf.discv5Discovery
+    if conf.discv5Conf().get().isSome():
+      let discv5Conf = conf.discv5Conf().get().get()
       check discv5Conf.bootstrapNodes == expectedConf.discv5BootstrapNodes
 
   test "Subscribes to all valid shards in twn":
@@ -131,7 +131,7 @@ suite "Waku external config - apply preset":
 
     ## Then
     let conf = res.get()
-    check conf.setup.subscribeShards.len == expectedConf.shardingConf.numShards.int
+    check conf.subscribeShards().get().len == expectedConf.shardingConf.numShards.int
 
   test "Subscribes to some valid shards in twn":
     ## Setup
@@ -147,9 +147,9 @@ suite "Waku external config - apply preset":
 
     ## Then
     let conf = resConf.get()
-    assert conf.setup.subscribeShards.len() == shards.len()
+    assert conf.subscribeShards().get().len() == shards.len()
     for index, shard in shards:
-      assert shard in conf.setup.subscribeShards
+      assert shard in conf.subscribeShards().get()
 
   test "Subscribes to invalid shards in twn":
     ## Setup
@@ -181,7 +181,7 @@ suite "Waku external config - node key":
     assert res.isOk(), $res.error
 
     ## Then
-    let resKey = res.get().setup.nodeKey
+    let resKey = res.get().nodeConf.nodeKey.get()
     assert utils.toHex(resKey.getRawBytes().get()) ==
       utils.toHex(nodekey.getRawBytes().get())
 
@@ -262,8 +262,8 @@ suite "Waku external config - store retention policy":
     ## Then
     assert res.isOk(), $res.error
     let wakuConf = res.get()
-    require wakuConf.setup.storeServiceConf.isSome()
-    check wakuConf.setup.storeServiceConf.get().retentionPolicies ==
+    require wakuConf.storeServiceConf().get().isSome()
+    check wakuConf.storeServiceConf().get().get().retentionPolicies ==
       @["time:" & $2.days.seconds]
 
   test "Single custom retention policy":
@@ -279,8 +279,8 @@ suite "Waku external config - store retention policy":
     ## Then
     assert res.isOk(), $res.error
     let wakuConf = res.get()
-    require wakuConf.setup.storeServiceConf.isSome()
-    check wakuConf.setup.storeServiceConf.get().retentionPolicies == @["size:30GB"]
+    require wakuConf.storeServiceConf().get().isSome()
+    check wakuConf.storeServiceConf().get().get().retentionPolicies == @["size:30GB"]
 
   test "Retention policies with whitespace around semicolons and colons":
     ## Given
@@ -295,8 +295,8 @@ suite "Waku external config - store retention policy":
     ## Then
     assert res.isOk(), $res.error
     let wakuConf = res.get()
-    require wakuConf.setup.storeServiceConf.isSome()
-    check wakuConf.setup.storeServiceConf.get().retentionPolicies ==
+    require wakuConf.storeServiceConf().get().isSome()
+    check wakuConf.storeServiceConf().get().get().retentionPolicies ==
       @["time:3600", "size:30GB"]
 
   test "Invalid retention policy type returns error":
@@ -357,7 +357,7 @@ suite "Waku external config - store sync":
 
     ## Then store sync is not configured, and the ignored flag is reported
     check:
-      wakuConf.setup.storeServiceConf.isNone()
+      wakuConf.storeServiceConf().get().isNone()
       ignoredFlagWarnings(conf, defaults, KernelConf.init(conf).get()) ==
         @["--store-sync is ignored: --store is not enabled"]
 
@@ -391,8 +391,8 @@ suite "Waku external config - store sync":
 
     ## Then
     check:
-      wakuConf.setup.subscribeShards == @[0'u16]
-      wakuConf.setup.storeServiceConf.get().storeSyncConf.isSome()
+      wakuConf.subscribeShards().get() == @[0'u16]
+      wakuConf.storeServiceConf().get().get().storeSyncConf.isSome()
 
 suite "Waku external config - http url parsing":
   test "Basic HTTP URLs without authentication":
@@ -572,7 +572,7 @@ suite "Waku external config - REST server caches":
     conf.restMessagingCacheCapacity = 1
     let res = conf.resolveAll()
     check res.isOk()
-    check res.get().kernel.nodeConf.rest.get().messagingCacheCapacity == 1'u32
+    check res.get().nodeConf.rest.get().messagingCacheCapacity == 1'u32
 
   test "relay cache capacity must be at least 1":
     var conf = defaultKernelConf().get()
@@ -600,7 +600,7 @@ suite "Waku external config - mix hop addresses":
     let conf = NodeCliConf.load(version = "", cmdLine = cmdLine)
     let wakuConf = conf.resolveAll().valueOr:
       raiseAssert error
-    return wakuConf.setup.mixConf.get().allowAllAddresses
+    return wakuConf.mixConf().get().get().allowAllAddresses
 
   test "the bare switch allows all addresses, and a node without it does not":
     check:
@@ -617,7 +617,7 @@ suite "Waku external config - mix key rotation":
     let conf = NodeCliConf.load(version = "", cmdLine = cmdLine)
     let wakuConf = conf.resolveAll().valueOr:
       raiseAssert error
-    return wakuConf.setup.mixConf.get().keyRotation
+    return wakuConf.mixConf().get().get().keyRotation
 
   test "the switch rotates the mix key, also with a configured key, and a node without it does not":
     check:
@@ -658,7 +658,7 @@ suite "Waku external config - flags removed in v0.42.0":
       raiseAssert error
 
     ## Then
-    check wakuConf.kernel.nodeConf.transport.circuitRelayClient
+    check wakuConf.nodeConf.transport.circuitRelayClient
 
   test "on-chain RLN no longer needs --rln-relay-dynamic":
     ## Given
@@ -673,8 +673,8 @@ suite "Waku external config - flags removed in v0.42.0":
 
     ## Then
     check:
-      wakuConf.setup.rlnEvmConf.isSome()
-      wakuConf.setup.rlnEvmConf.get().dynamic
+      wakuConf.rlnEvmConf().get().isSome()
+      wakuConf.rlnEvmConf().get().get().dynamic
 
 suite "Waku external config - ignored dependent flags":
   proc warningsOf(conf: NodeCliConf): seq[string] =

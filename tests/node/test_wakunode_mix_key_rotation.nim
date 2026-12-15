@@ -14,7 +14,6 @@ import
     node/waku_node/relay,
     waku_mix,
     waku_enr/capabilities,
-    factory/waku_conf,
     discovery/peer_discovery_interface,
     discovery/self_advertisement,
   ],
@@ -53,9 +52,9 @@ suite "Waku Mix - key rotation":
     let backend = FakeBackend.create("service", @["service"])
     backend.pauseNextAdvert = pauseFirstAdvert
     node.attachDiscovery(IPeerDiscovery(backend))
-    var conf = defaultKernelConf().expect("kernel conf").resolveAll().expect("conf")
-    conf.setup.wakuFlags = CapabilitiesBitfield.init(relay = true, mix = true)
-    conf.setup.mixConf = Opt.some(waku_conf.MixConf())
+    let conf = defaultKernelConf().expect("kernel conf").resolveAll().expect("conf").withCapabilities(
+      CapabilitiesBitfield.init(relay = true, mix = true)
+    )
     let provided = GetSelfAdvert.provideIt(node.advertCtx):
       return ok(deliveryAdvertPart(conf, @[0'u16]))
     node.keepAdvertProvider(provided.expect("provides the delivery part"))

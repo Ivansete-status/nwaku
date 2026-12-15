@@ -3,9 +3,10 @@
 
 {.push raises: [].}
 
-import std/strutils, results
 import
-  std/sequtils,
+  std/[sequtils, strutils],
+  results,
+  chronicles,
   chronos,
   stint,
   libp2p/protocols/kademlia/types,
@@ -14,11 +15,17 @@ import
 import
   logos_delivery/waku/factory/[waku_conf, waku_conf_parts, networks_config],
   logos_delivery/waku/discovery/waku_kademlia,
-  logos_delivery/waku/waku_core/topics/sharding,
-  logos_delivery/waku/waku_enr/capabilities
+  logos_delivery/waku/waku_core/topics/[sharding, shard_ids],
+  logos_delivery/waku/waku_enr/capabilities,
+  tools/confutils/entry_nodes
 import ./network/network_conf, ./protocols/protocols_conf, ./node/node_conf
 
 export network_conf, protocols_conf, node_conf
+
+logScope:
+  topics = "waku node setup"
+
+const RecommendedMaxConnections = 150
 
 type KernelConf* = object
   networkConf*: NetworkConf
@@ -45,18 +52,6 @@ func checkNoEmptyStrings(self: KernelConf): Result[void, string] =
       return err("entry node is an empty string")
   return ok()
 
-proc validate*(self: KernelConf): Result[void, string] =
-  ## Checks what each part alone cannot. The values are checked one by one when
-  ## the kernel reads them.
-  self.checkShards().isOkOr:
-    return err("invalid sharding: " & error)
-  self.nodeConf.transport.validate().isOkOr:
-    return err("invalid transport config: " & error)
-  self.checkNoEmptyStrings().isOkOr:
-    return err("empty config value: " & error)
-  checkMaxMessageSize(self.networkConf.maxMessageSizeBytes).isOkOr:
-    return err("invalid network config: " & error)
-  return ok()
 
 func configuredStoreNodes*(self: KernelConf): seq[string] =
   ## The network's store nodes, and then the node's own store node, once.
@@ -92,24 +87,79 @@ proc checkExtraListenShards*(
     )
   return ok()
 
-proc discv5Conf*(self: KernelConf, bootstrapEnrs: seq[string]): Opt[Discv5Conf] =
+
+proc entryNodes(
+    self: KernelConf
+): Result[tuple[enrTreeUrls, bootstrapEnrs, staticNodes: seq[string]], string] =
+  let (enrTreeUrls, bootstrapEnrs, staticNodes) = processEntryNodes(
+    self.networkConf.entryNodes
+  ).valueOr:
+    return err("Failed to process entry nodes: " & error)
+  return ok((enrTreeUrls, bootstrapEnrs, staticNodes))
+
+proc staticNodes*(self: KernelConf): Result[seq[string], string] =
+  ## The multiaddresses of the entry nodes, `enr:` ones included.
+  let nodes = self.entryNodes().valueOr:
+    return err("could not derive the static nodes: " & error)
+  return ok(nodes.staticNodes)
+
+proc discv5Conf*(self: KernelConf): Result[Opt[Discv5Conf], string] =
   if not self.networkConf.discovery.discv5:
-    return Opt.none(Discv5Conf)
+    return ok(Opt.none(Discv5Conf))
+  let nodes = self.entryNodes().valueOr:
+    return err("could not derive the discv5 bootstrap nodes: " & error)
   let d = self.nodeConf.discovery
-  return Opt.some(
-    Discv5Conf(
-      bootstrapNodes: bootstrapEnrs & self.networkConf.discovery.discv5BootstrapNodes,
-      enrAutoUpdate: d.discv5EnrAutoUpdate,
-      udpPort: d.discv5UdpPort,
+  return ok(
+    Opt.some(
+      Discv5Conf(
+        bootstrapNodes:
+          nodes.bootstrapEnrs & self.networkConf.discovery.discv5BootstrapNodes,
+        enrAutoUpdate: d.discv5EnrAutoUpdate,
+        udpPort: d.discv5UdpPort,
+      )
     )
   )
 
-proc kademliaConf*(
-    self: KernelConf, flags: CapabilitiesBitfield
-): Result[Opt[KademliaDiscoveryConf], string] =
+proc dnsDiscoveryConf*(self: KernelConf): Result[Opt[DnsDiscoveryConf], string] =
+  ## The node's own URL wins, else the last `enrtree:` entry node.
+  let nodes = self.entryNodes().valueOr:
+    return err("could not derive the DNS discovery URL: " & error)
+  let enrTreeUrls = nodes.enrTreeUrls
+  let nodeUrl = self.nodeConf.discovery.enrTreeUrl
+  if nodeUrl == "" and enrTreeUrls.len == 0:
+    return ok(Opt.none(DnsDiscoveryConf))
+  let url =
+    if nodeUrl != "":
+      nodeUrl
+    else:
+      enrTreeUrls[^1]
+  if isEmptyOrWhitespace(url):
+    return err("dnsDiscovery.enrTreeUrl cannot be an empty string")
+  return ok(Opt.some(DnsDiscoveryConf(enrTreeUrl: url)))
+
+func rendezvousEnabled*(self: KernelConf): bool =
+  let discovery = self.networkConf.discovery
+  return discovery.rendezvous.get(self.protocolsConf.relay and not discovery.kademlia)
+
+func wakuFlags*(self: KernelConf): CapabilitiesBitfield =
+  ## The capabilities the node advertises.
+  let (p, store) = (self.protocolsConf, self.protocolsConf.store)
+  return CapabilitiesBitfield.init(
+    lightpush = p.lightpushService(),
+    filter = p.filter.enabled,
+    store = store.enabled,
+    relay = p.relay,
+    sync = store.enabled and store.sync.isSome(),
+    # Advertise Mix only with relay: a node without relay (Edge) mounts mix to
+    # send through it and is no hop.
+    mix = p.mix.enabled and p.relay,
+  )
+
+proc kademliaConf*(self: KernelConf): Result[Opt[KademliaDiscoveryConf], string] =
   if not self.networkConf.discovery.kademlia or self.nodeConf.discovery.kademliaInPlugin:
     return ok(Opt.none(KademliaDiscoveryConf))
-  let nodes = ?parseKadBootstrapNodes(self.networkConf.discovery.kadBootstrapNodes)
+  let nodes = parseKadBootstrapNodes(self.networkConf.discovery.kadBootstrapNodes).valueOr:
+    return err("invalid kademlia bootstrap nodes: " & error)
   let (random, service) = lookupIntervals(self.nodeConf.discovery)
   return ok(
     Opt.some(
@@ -121,7 +171,7 @@ proc kademliaConf*(
         kadDhtConfig: KadDHTConfig.new(),
         discoConfig: sd_types.ServiceDiscoveryConfig.new(),
         # A node that serves nothing consumes discovery rather than providing it.
-        clientMode: not flags.isServiceNode(),
+        clientMode: not self.wakuFlags().isServiceNode(),
         xprPublishing: true,
       )
     )
@@ -203,23 +253,32 @@ func rlnEvmConf*(self: KernelConf): Result[Opt[waku_conf.RlnConf], string] =
     )
   )
 
-proc mixConf*(self: KernelConf): Result[Opt[waku_conf.MixConf], string] =
+
+proc mixRlnConf*(self: KernelConf): Result[Opt[ModuleRlnConfig], string] =
   let (mix, net) = (self.protocolsConf.mix, self.networkConf.mix)
-  let rlnConfig =
-    if mix.rlnRegistryId.len > 0:
-      Opt.some(
-        ?mixRlnConfig(mix.rlnRegistryId, net.rlnIdentifierHex, net.rlnMetadataTopic)
-      )
-    else:
-      Opt.none(ModuleRlnConfig)
+  if mix.rlnRegistryId.len == 0:
+    return ok(Opt.none(ModuleRlnConfig))
+  let rlnConfig = mixRlnConfig(
+    mix.rlnRegistryId, net.rlnIdentifierHex, net.rlnMetadataTopic
+  ).valueOr:
+    return err("invalid Mix RLN config: " & error)
   if not mix.enabled:
-    if rlnConfig.isSome():
-      return err("Mix-RLN requires Mix to be enabled")
+    return err("Mix-RLN requires Mix to be enabled")
+  return ok(Opt.some(rlnConfig))
+
+proc mixConf*(self: KernelConf): Result[Opt[waku_conf.MixConf], string] =
+  ## Generates a new mix key on each call when none is configured.
+  let (mix, net) = (self.protocolsConf.mix, self.networkConf.mix)
+  let rlnConfig = self.mixRlnConf().valueOr:
+    return err("could not derive the mix config: " & error)
+  if not mix.enabled:
     return ok(Opt.none(waku_conf.MixConf))
+  let key = mixKey(mix.mixKey, net.keyRotation).valueOr:
+    return err("could not derive the mix key: " & error)
   return ok(
     Opt.some(
       waku_conf.MixConf(
-        mixKey: ?mixKey(mix.mixKey, net.keyRotation),
+        mixKey: key,
         # A rotating node takes mix keys from discovery only.
         mixnodes:
           if net.keyRotation:
@@ -232,5 +291,100 @@ proc mixConf*(self: KernelConf): Result[Opt[waku_conf.MixConf], string] =
       )
     )
   )
+
+proc checkSubscriptions(self: KernelConf): Result[void, string] =
+  let shards = self.subscribeShards().valueOr:
+    return err("could not derive the subscribed shards: " & error)
+  self.networkConf.sharding.validateShards(shards).isOkOr:
+    return err("invalid subscribed shards: " & error)
+  self.checkExtraListenShards(shards).isOkOr:
+    return err("invalid extra listen shards: " & error)
+  # Store sync peers match only on equal shard sets, so a node without shards
+  # would start but never sync with any peer that lists shards.
+  if self.protocolsConf.store.enabled and self.protocolsConf.store.sync.isSome() and
+      shards.len == 0:
+    return err(
+      "store-sync requires at least one shard: pass --shard, --preset or --num-shards-in-network"
+    )
+  return ok()
+
+proc checkDerived(self: KernelConf): Result[void, string] =
+  ## Every value the kernel derives from this config can be derived.
+  self.entryNodes().isOkOr:
+    return err("invalid entry nodes: " & error)
+  self.checkSubscriptions().isOkOr:
+    return err("invalid shard subscriptions: " & error)
+  self.storeServiceConf().isOkOr:
+    return err("invalid store config: " & error)
+  self.mixRlnConf().isOkOr:
+    return err("invalid mix config: " & error)
+  self.nodeConf.transport.endpointConf().isOkOr:
+    return err("invalid endpoint config: " & error)
+  self.nodeConf.rateLimit().isOkOr:
+    return err("invalid rate limits: " & error)
+  self.dnsDiscoveryConf().isOkOr:
+    return err("invalid DNS discovery config: " & error)
+  self.kademliaConf().isOkOr:
+    return err("invalid kademlia config: " & error)
+  self.externalDiscoveryConf().isOkOr:
+    return err("invalid external discovery config: " & error)
+  self.rlnEvmConf().isOkOr:
+    return err("invalid RLN config: " & error)
+  return ok()
+
+proc validate*(self: KernelConf): Result[void, string] =
+  ## Checks what each part alone cannot, and that the kernel can derive every
+  ## value it reads from this config.
+  self.checkShards().isOkOr:
+    return err("invalid sharding: " & error)
+  self.nodeConf.transport.validate().isOkOr:
+    return err("invalid transport config: " & error)
+  self.checkNoEmptyStrings().isOkOr:
+    return err("empty config value: " & error)
+  checkMaxMessageSize(self.networkConf.maxMessageSizeBytes).isOkOr:
+    return err("invalid network config: " & error)
+  self.checkDerived().isOkOr:
+    return err("invalid derived config: " & error)
+  return ok()
+
+proc logConf*(self: KernelConf) =
+  let subscribeShards = self.subscribeShards().get(@[])
+  let rlnEvmConf = self.rlnEvmConf().get(Opt.none(waku_conf.RlnConf))
+  info "Sharding configuration: ",
+    shardingConf = $self.networkConf.sharding,
+    subscribeShards = $ShardIds.init(subscribeShards)
+
+  let maxConnections = self.nodeConf.peerManager.maxConnections
+  if maxConnections < RecommendedMaxConnections:
+    warn "max-connections less than DefaultMaxConnections; we suggest using DefaultMaxConnections or more for better connectivity",
+      provided = maxConnections, recommended = RecommendedMaxConnections
+
+  info "Configuration: Enabled protocols",
+    relay = self.protocolsConf.relay,
+    rlnRelay = rlnEvmConf.isSome(),
+    store = self.protocolsConf.store.enabled,
+    filter = self.protocolsConf.filter.enabled,
+    lightPush = self.protocolsConf.lightpushService(),
+    peerExchange = self.nodeConf.discovery.peerExchange,
+    rendezvous = self.rendezvousEnabled()
+
+  info "Configuration. Network", cluster = self.networkConf.clusterId
+
+  for shard in subscribeShards:
+    debug "Configuration. Active Relay Shards", shard = shard
+
+  let discv5Conf = self.discv5Conf().get(Opt.none(Discv5Conf))
+  if discv5Conf.isSome():
+    for i in discv5Conf.get().bootstrapNodes:
+      debug "Configuration. Bootstrap nodes", node = i.string
+
+  if rlnEvmConf.isSome() and rlnEvmConf.get().dynamic:
+    let conf = rlnEvmConf.get()
+    info "Configuration. Validation",
+      mechanism = "onchain rln",
+      contract = conf.ethContractAddress.string,
+      maxMessageSize = self.networkConf.maxMessageSizeBytes,
+      rlnEpochSizeSec = conf.epochSizeSec,
+      rlnRelayUserMessageLimit = conf.userMessageLimit
 
 {.pop.}

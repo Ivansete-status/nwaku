@@ -15,7 +15,7 @@ import
     waku_kademlia, service_discovery, self_advertisement, delivery_advert,
     peer_discovery_interface,
   ],
-  logos_delivery/waku/[factory/waku_conf, waku_enr/capabilities],
+  logos_delivery/waku/waku_enr/capabilities,
   tools/confutils/cli_args,
   ../testlib/[wakucore, wakunode, testasync]
 import ../testlib/resolved_conf
@@ -187,9 +187,9 @@ suite "Waku Kademlia node advertising":
       )
     ).isOkOr:
       raiseAssert "Failed to mount mix: " & $error
-    var conf = defaultKernelConf().expect("kernel conf").resolveAll().expect("conf")
-    conf.setup.wakuFlags = CapabilitiesBitfield.init(relay = true, mix = true)
-    conf.setup.mixConf = Opt.some(waku_conf.MixConf())
+    let conf = defaultKernelConf().expect("kernel conf").resolveAll().expect("conf").withCapabilities(
+      CapabilitiesBitfield.init(relay = true, mix = true)
+    )
     let shards = @[0'u16]
     let provided = GetSelfAdvert.provideIt(node.advertCtx):
       return ok(deliveryAdvertPart(conf, shards))
@@ -227,9 +227,9 @@ suite "Waku Kademlia node advertising":
       )
     ).isOkOr:
       raiseAssert "Failed to mount mix: " & $error
-    var conf = defaultKernelConf().expect("kernel conf").resolveAll().expect("conf")
-    conf.setup.wakuFlags = CapabilitiesBitfield.init(relay = true, mix = true)
-    conf.setup.mixConf = Opt.some(waku_conf.MixConf())
+    let conf = defaultKernelConf().expect("kernel conf").resolveAll().expect("conf").withCapabilities(
+      CapabilitiesBitfield.init(relay = true, mix = true)
+    )
     let shards = @[0'u16]
     let provided = GetSelfAdvert.provideIt(node.advertCtx):
       return ok(deliveryAdvertPart(conf, shards))
@@ -262,7 +262,7 @@ suite "Waku Kademlia node advertising":
         node.publishedServices().mapIt(
           DiscoveredService(id: it.id, data: it.data.get(@[]))
         ),
-        conf.kernel.networkConf.clusterId,
+        conf.networkConf.clusterId,
       ).kind != MixHopEligibilityKind.Admit
       node.publishedServices().allIt(it.id != MixProtocolID)
 
@@ -298,9 +298,9 @@ suite "Waku Kademlia node advertising":
             return err("no backend in this test"),
         )
         .expect("a valid Mix RLN config")
-    var conf = defaultKernelConf().expect("kernel conf").resolveAll().expect("conf")
-    conf.setup.wakuFlags = CapabilitiesBitfield.init(relay = true, mix = true)
-    conf.setup.mixConf = Opt.some(waku_conf.MixConf())
+    let conf = defaultKernelConf().expect("kernel conf").resolveAll().expect("conf").withCapabilities(
+      CapabilitiesBitfield.init(relay = true, mix = true)
+    )
     let shards = @[0'u16]
     let provided = GetSelfAdvert.provideIt(node.advertCtx):
       return ok(deliveryAdvertPart(conf, shards))

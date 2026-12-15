@@ -69,11 +69,11 @@ suite "Preset registry - registered presets":
 
     ## Then
     check:
-      wakuConf.kernel.networkConf.clusterId == 16
-      toSeq(wakuConf.kernel.networkConf.sharding.shards) == @[32'u16]
-      wakuConf.setup.staticNodes == @[LocalEntryNode]
-      wakuConf.setup.dnsDiscoveryConf.isNone()
-      wakuConf.kernel.networkConf.storeNodes == @[LocalStoreNode]
+      wakuConf.networkConf.clusterId == 16
+      toSeq(wakuConf.networkConf.sharding.shards) == @[32'u16]
+      wakuConf.staticNodes().get() == @[LocalEntryNode]
+      wakuConf.dnsDiscoveryConf().get().isNone()
+      wakuConf.networkConf.storeNodes == @[LocalStoreNode]
 
   test "registering a name again replaces the preset":
     require registerPreset("test.replaced", LocalPreset).isOk()

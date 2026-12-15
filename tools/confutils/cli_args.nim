@@ -32,8 +32,7 @@ import
     waku_core/message/default_values,
     waku_mix,
   ],
-  logos_delivery/conf/[node/node_conf, kernel_conf],
-  logos_delivery/waku/factory/node_setup
+  logos_delivery/conf/[node/node_conf, kernel_conf]
 
 import ./envvar as confEnvvarDefs, ./envvar_net as confEnvvarNet
 

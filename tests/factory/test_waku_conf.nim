@@ -34,11 +34,11 @@ proc cliConf(preset = ""): NodeCliConf =
   n.preset = preset
   return n
 
-proc build(n: NodeCliConf): Resolved =
+proc build(n: NodeCliConf): KernelConf =
   return n.resolveAll().valueOr:
     raiseAssert "Conf build failed: " & error
 
-proc build(k: KernelConf): Resolved =
+proc build(k: KernelConf): KernelConf =
   return k.resolveAll().valueOr:
     raiseAssert "Conf build failed: " & error
 
@@ -71,20 +71,20 @@ suite "Waku Conf - build with cluster conf":
     let conf = build(n)
 
     ## Then
-    check conf.kernel.networkConf.clusterId == networkPresetConf.clusterId
-    check conf.kernel.networkConf.sharding.kind == networkPresetConf.shardingConf.kind
-    check conf.kernel.networkConf.sharding.numShards ==
+    check conf.networkConf.clusterId == networkPresetConf.clusterId
+    check conf.networkConf.sharding.kind == networkPresetConf.shardingConf.kind
+    check conf.networkConf.sharding.numShards ==
       networkPresetConf.shardingConf.numShards
-    check conf.setup.subscribeShards == expectedShards
-    check conf.kernel.networkConf.maxMessageSizeBytes ==
+    check conf.subscribeShards().get() == expectedShards
+    check conf.networkConf.maxMessageSizeBytes ==
       uint64(parseCorrectMsgSize(networkPresetConf.maxMessageSize))
-    check conf.setup.discv5Conf.get().bootstrapNodes ==
+    check conf.discv5Conf().get().get().bootstrapNodes ==
       networkPresetConf.discv5BootstrapNodes
 
     if networkPresetConf.rlnRelay:
-      assert conf.setup.rlnEvmConf.isSome(), "RLN Relay conf is disabled"
+      assert conf.rlnEvmConf().get().isSome(), "RLN Relay conf is disabled"
 
-      let rlnEvmConf = conf.setup.rlnEvmConf.get()
+      let rlnEvmConf = conf.rlnEvmConf().get().get()
       check rlnEvmConf.ethContractAddress.string ==
         networkPresetConf.rlnRelayEthContractAddress
       check rlnEvmConf.dynamic == networkPresetConf.rlnRelayDynamic
@@ -107,17 +107,17 @@ suite "Waku Conf - build with cluster conf":
     let conf = build(n)
 
     ## Then
-    check conf.kernel.networkConf.clusterId == networkPresetConf.clusterId
-    check conf.kernel.networkConf.sharding.kind == networkPresetConf.shardingConf.kind
-    check conf.kernel.networkConf.sharding.numShards ==
+    check conf.networkConf.clusterId == networkPresetConf.clusterId
+    check conf.networkConf.sharding.kind == networkPresetConf.shardingConf.kind
+    check conf.networkConf.sharding.numShards ==
       networkPresetConf.shardingConf.numShards
-    check conf.setup.subscribeShards == expectedShards
-    check conf.kernel.networkConf.maxMessageSizeBytes ==
+    check conf.subscribeShards().get() == expectedShards
+    check conf.networkConf.maxMessageSizeBytes ==
       uint64(parseCorrectMsgSize(networkPresetConf.maxMessageSize))
-    check conf.setup.discv5Conf.get().bootstrapNodes ==
+    check conf.discv5Conf().get().get().bootstrapNodes ==
       networkPresetConf.discv5BootstrapNodes
 
-    assert conf.setup.rlnEvmConf.isNone
+    assert conf.rlnEvmConf().get().isNone
 
   test "Cluster Conf is passed, but rln relay is disabled":
     ## Setup
@@ -134,16 +134,16 @@ suite "Waku Conf - build with cluster conf":
     let conf = build(n)
 
     ## Then
-    check conf.kernel.networkConf.clusterId == networkPresetConf.clusterId
-    check conf.kernel.networkConf.sharding.kind == networkPresetConf.shardingConf.kind
-    check conf.kernel.networkConf.sharding.numShards ==
+    check conf.networkConf.clusterId == networkPresetConf.clusterId
+    check conf.networkConf.sharding.kind == networkPresetConf.shardingConf.kind
+    check conf.networkConf.sharding.numShards ==
       networkPresetConf.shardingConf.numShards
-    check conf.setup.subscribeShards == expectedShards
-    check conf.kernel.networkConf.maxMessageSizeBytes ==
+    check conf.subscribeShards().get() == expectedShards
+    check conf.networkConf.maxMessageSizeBytes ==
       uint64(parseCorrectMsgSize(networkPresetConf.maxMessageSize))
-    check conf.setup.discv5Conf.get().bootstrapNodes ==
+    check conf.discv5Conf().get().get().bootstrapNodes ==
       networkPresetConf.discv5BootstrapNodes
-    assert conf.setup.rlnEvmConf.isNone
+    assert conf.rlnEvmConf().get().isNone
 
   test "Cluster Conf is passed and valid shards are specified":
     ## Setup
@@ -159,14 +159,14 @@ suite "Waku Conf - build with cluster conf":
     let conf = build(n)
 
     ## Then
-    check conf.kernel.networkConf.clusterId == networkPresetConf.clusterId
-    check conf.kernel.networkConf.sharding.kind == networkPresetConf.shardingConf.kind
-    check conf.kernel.networkConf.sharding.numShards ==
+    check conf.networkConf.clusterId == networkPresetConf.clusterId
+    check conf.networkConf.sharding.kind == networkPresetConf.shardingConf.kind
+    check conf.networkConf.sharding.numShards ==
       networkPresetConf.shardingConf.numShards
-    check conf.setup.subscribeShards == shards
-    check conf.kernel.networkConf.maxMessageSizeBytes ==
+    check conf.subscribeShards().get() == shards
+    check conf.networkConf.maxMessageSizeBytes ==
       uint64(parseCorrectMsgSize(networkPresetConf.maxMessageSize))
-    check conf.setup.discv5Conf.get().bootstrapNodes ==
+    check conf.discv5Conf().get().get().bootstrapNodes ==
       networkPresetConf.discv5BootstrapNodes
 
   test "Content topics add their autoshards to the subscribed shards":
@@ -180,7 +180,7 @@ suite "Waku Conf - build with cluster conf":
     let conf = build(n)
 
     ## Then
-    check conf.setup.subscribeShards == @[1.uint16, 3.uint16, 4.uint16]
+    check conf.subscribeShards().get() == @[1.uint16, 3.uint16, 4.uint16]
 
   test "Content topics do not add shards under static sharding":
     var n = cliConf()
@@ -188,7 +188,7 @@ suite "Waku Conf - build with cluster conf":
     n.shards = @[1.uint16]
     n.contentTopics = @["/toychat/2/huilong/proto"]
 
-    check build(n).setup.subscribeShards == @[1.uint16]
+    check build(n).subscribeShards().get() == @[1.uint16]
 
   test "Cluster Conf is passed and invalid shards are specified":
     var n = cliConf("twn")
@@ -251,22 +251,22 @@ suite "Waku Conf - build with cluster conf":
 
     ## Then: user value wins, not preset
     let conf = build(n)
-    check conf.kernel.networkConf.sharding.kind == AutoSharding
-    check conf.kernel.networkConf.sharding.numShards == 1
+    check conf.networkConf.sharding.kind == AutoSharding
+    check conf.networkConf.sharding.numShards == 1
 
   test "num-shards-in-network == 0 does not override preset":
     ## --num-shards-in-network=0 and omitting the switch are the same, so an
     ## AutoSharding preset cannot be overridden with StaticSharding (no use case).
     let networkPresetConf = NetworkPresetConf.LogosDevConf()
     let conf = build(cliConf("logos.dev"))
-    check conf.kernel.networkConf.sharding.kind == networkPresetConf.shardingConf.kind
-    check conf.kernel.networkConf.sharding.numShards ==
+    check conf.networkConf.sharding.kind == networkPresetConf.shardingConf.kind
+    check conf.networkConf.sharding.numShards ==
       networkPresetConf.shardingConf.numShards
 
 suite "Waku Conf - node key":
   test "Node key is generated":
     let conf = build(KernelConf())
-    assert getPublicKey(conf.setup.nodeKey).isOk()
+    assert getPublicKey(conf.nodeConf.nodeKey.get()).isOk()
 
   test "Passed node key is used":
     let nodeKeyStr =
@@ -278,9 +278,9 @@ suite "Waku Conf - node key":
     k.nodeConf.nodeKey = Opt.some(nodeKey)
 
     let conf = build(k)
-    assert utils.toHex(conf.setup.nodeKey.getRawBytes().get()) ==
+    assert utils.toHex(conf.nodeConf.nodeKey.get().getRawBytes().get()) ==
       utils.toHex(nodeKey.getRawBytes().get()),
-      "Passed node key isn't in config:" & $nodeKey & $conf.setup.nodeKey
+      "Passed node key isn't in config:" & $nodeKey & $conf.nodeConf.nodeKey.get()
 
 suite "Waku Conf - store sync":
   test "Store sync sets the Sync capability":
@@ -295,8 +295,8 @@ suite "Waku Conf - store sync":
     let conf = build(k)
 
     check:
-      conf.setup.wakuFlags.supportsCapability(Capabilities.Store)
-      conf.setup.wakuFlags.supportsCapability(Capabilities.Sync)
+      conf.wakuFlags().supportsCapability(Capabilities.Store)
+      conf.wakuFlags().supportsCapability(Capabilities.Sync)
 
 suite "Waku Conf - extMultiaddrs":
   test "Valid multiaddresses are passed and accepted":
@@ -306,8 +306,8 @@ suite "Waku Conf - extMultiaddrs":
     k.nodeConf.transport.extMultiAddrs = multiaddrs
 
     let conf = build(k)
-    check multiaddrs.len == conf.setup.endpointConf.extMultiAddrs.len
-    let resMultiaddrs = conf.setup.endpointConf.extMultiAddrs.mapIt($it)
+    check multiaddrs.len == conf.nodeConf.transport.endpointConf().get().extMultiAddrs.len
+    let resMultiaddrs = conf.nodeConf.transport.endpointConf().get().extMultiAddrs.mapIt($it)
     for m in multiaddrs:
       check m in resMultiaddrs
 
@@ -315,7 +315,7 @@ suite "Waku Conf - rate limits":
   proc rateLimits(entries: seq[string]): ProtocolRateLimitSettings =
     var k = KernelConf()
     k.nodeConf.rateLimits = entries
-    return build(k).setup.rateLimit
+    return build(k).nodeConf.rateLimit().get()
 
   test "Valid rate limit passed via string":
     var k = KernelConf()
@@ -394,8 +394,8 @@ suite "Waku Conf - mix nodes from a network preset":
 
     let conf = build(n)
 
-    check conf.setup.mixConf.isSome()
-    check conf.setup.mixConf.get().mixnodes.len ==
+    check conf.mixConf().get().isSome()
+    check conf.mixConf().get().get().mixnodes.len ==
       NetworkPresetConf.LogosDevConf().mixnodes.len
 
   test "with mix key rotation a preset's mix nodes stay out of the built conf":
@@ -405,8 +405,8 @@ suite "Waku Conf - mix nodes from a network preset":
 
     let conf = build(n)
 
-    check conf.setup.mixConf.get().keyRotation
-    check conf.setup.mixConf.get().mixnodes.len == 0
+    check conf.mixConf().get().get().keyRotation
+    check conf.mixConf().get().get().mixnodes.len == 0
 
   test "mix nodes given by the user are kept alongside the preset's":
     let extra = MixNodePubInfo(
@@ -426,7 +426,7 @@ suite "Waku Conf - mix nodes from a network preset":
 
     let conf = build(n)
 
-    check conf.setup.mixConf.get().mixnodes.len ==
+    check conf.mixConf().get().get().mixnodes.len ==
       NetworkPresetConf.LogosDevConf().mixnodes.len + 1
 
   test "with mix key rotation the user's mix nodes are ignored too":
@@ -447,8 +447,8 @@ suite "Waku Conf - mix nodes from a network preset":
 
     let conf = build(n)
 
-    check conf.setup.mixConf.get().keyRotation
-    check conf.setup.mixConf.get().mixnodes.len == 0
+    check conf.mixConf().get().get().keyRotation
+    check conf.mixConf().get().get().mixnodes.len == 0
 
 suite "Waku Conf - mix node entries":
   const Key = "c288a425a6209c74ec07e2e8b6816e9b6995d1cd59b1ab482317c3dfb3ba200f"
@@ -533,8 +533,8 @@ suite "Waku Conf - the Mix capability follows the mount":
     let conf = build(cliConf("logos.dev"))
 
     check:
-      conf.setup.mixConf.isNone()
-      not conf.setup.wakuFlags.supportsCapability(Capabilities.Mix)
+      conf.mixConf().get().isNone()
+      not conf.wakuFlags().supportsCapability(Capabilities.Mix)
 
   test "a node that mounts mix advertises Mix":
     var n = cliConf("logos.dev")
@@ -544,8 +544,8 @@ suite "Waku Conf - the Mix capability follows the mount":
     let conf = build(n)
 
     check:
-      conf.setup.mixConf.isSome()
-      conf.setup.wakuFlags.supportsCapability(Capabilities.Mix)
+      conf.mixConf().get().isSome()
+      conf.wakuFlags().supportsCapability(Capabilities.Mix)
 
   test "the user turning mix off on a preset that enables it keeps the bit off":
     var n = cliConf("logos.dev")
@@ -554,8 +554,8 @@ suite "Waku Conf - the Mix capability follows the mount":
     let conf = build(n)
 
     check:
-      conf.setup.mixConf.isNone()
-      not conf.setup.wakuFlags.supportsCapability(Capabilities.Mix)
+      conf.mixConf().get().isNone()
+      not conf.wakuFlags().supportsCapability(Capabilities.Mix)
 
 suite "Waku Conf - shard count limit":
   test "accepts up to MaxAllowedSubscribedShard shards":
@@ -582,9 +582,9 @@ suite "Waku Conf - all the shard ids":
     let conf = build(n)
 
     check:
-      conf.kernel.networkConf.sharding.numShards == 65535
-      $conf.kernel.networkConf.sharding.shards == "[0..65534]"
-      conf.setup.subscribeShards == @[5'u16, 65534]
+      conf.networkConf.sharding.numShards == 65535
+      $conf.networkConf.sharding.shards == "[0..65534]"
+      conf.subscribeShards().get() == @[5'u16, 65534]
 
   test "num-shards-in-network overrides a preset with all the shard ids":
     let allShards = toSeq(0 .. MaxShardIdCount.int - 1).mapIt($it).join(", ")
@@ -602,7 +602,7 @@ suite "Waku Conf - all the shard ids":
 
     check:
       lookupPreset("test.all-shards").get().get().shardingConf.numShards == 65536
-      conf.kernel.networkConf.sharding.numShards == 1
+      conf.networkConf.sharding.numShards == 1
 
 suite "Waku Conf - max message size range":
   # Protocols read up to the max message size plus DefaultSafetyBufferProtocolOverhead
@@ -631,7 +631,7 @@ suite "Waku Conf - max message size range":
 
 suite "Waku Conf - DNS name servers":
   test "DNS name servers default to none, meaning the host's resolver":
-    check build(KernelConf()).kernel.nodeConf.transport.dnsNameServers.len == 0
+    check build(KernelConf()).nodeConf.transport.dnsNameServers.len == 0
 
 suite "Network presets":
   test "every preset lists its store nodes as multiaddrs with a peer id":
@@ -656,8 +656,8 @@ suite "Waku Conf - Rendezvous and the Mix capability":
     let conf = build(n)
 
     check:
-      conf.setup.kademliaDiscoveryConf.isNone()
-      conf.setup.rendezvous
+      conf.kademliaConf().get().isNone()
+      conf.rendezvousEnabled()
 
   test "unset, Rendezvous is off on a node without relay":
     ## `mountRendezvous` also mounts the server, and a node without relay
@@ -668,15 +668,15 @@ suite "Waku Conf - Rendezvous and the Mix capability":
     let conf = build(n)
 
     check:
-      conf.setup.kademliaDiscoveryConf.isNone()
-      not conf.setup.rendezvous
+      conf.kademliaConf().get().isNone()
+      not conf.rendezvousEnabled()
 
   test "unset, Rendezvous is off with service discovery":
     let conf = build(cliConf("logos.dev"))
 
     check:
-      conf.setup.kademliaDiscoveryConf.isSome()
-      not conf.setup.rendezvous
+      conf.kademliaConf().get().isSome()
+      not conf.rendezvousEnabled()
 
   test "an explicit Rendezvous runs with service discovery":
     var n = cliConf("logos.dev")
@@ -685,15 +685,15 @@ suite "Waku Conf - Rendezvous and the Mix capability":
     let conf = build(n)
 
     check:
-      conf.setup.kademliaDiscoveryConf.isSome()
-      conf.setup.rendezvous
+      conf.kademliaConf().get().isSome()
+      conf.rendezvousEnabled()
 
   test "a node with mix and relay claims the Mix capability":
     var n = cliConf()
     n.relay = Opt.some(true)
     n.mix = Opt.some(true)
 
-    check build(n).setup.wakuFlags.supportsCapability(Capabilities.Mix)
+    check build(n).wakuFlags().supportsCapability(Capabilities.Mix)
 
   test "a node with mix and without relay does not claim the Mix capability":
     ## A node without relay (Edge) mounts mix to send through it and is no hop.
@@ -704,8 +704,8 @@ suite "Waku Conf - Rendezvous and the Mix capability":
     let conf = build(n)
 
     check:
-      conf.setup.mixConf.isSome()
-      not conf.setup.wakuFlags.supportsCapability(Capabilities.Mix)
+      conf.mixConf().get().isSome()
+      not conf.wakuFlags().supportsCapability(Capabilities.Mix)
 
 suite "Waku Conf - logos.dev preset":
   proc devConf(relay: bool): NodeCliConf =
@@ -716,38 +716,38 @@ suite "Waku Conf - logos.dev preset":
   test "relay RLN is left unset, for a relay node and an Edge node":
     let core = build(devConf(relay = true))
     check:
-      core.setup.rlnRelay.isNone()
-      core.setup.rlnEvmConf.isNone()
-    check build(devConf(relay = false)).setup.rlnRelay.isNone()
+      core.rlnEnabled().isNone()
+      core.rlnEvmConf().get().isNone()
+    check build(devConf(relay = false)).rlnEnabled().isNone()
 
   test "a relay node without a plugin may turn relay RLN off":
     var n = devConf(relay = true)
     n.rlnRelay = Opt.some(false)
-    check build(n).setup.rlnRelay == Opt.some(false)
+    check build(n).rlnEnabled() == Opt.some(false)
 
   test "RLN validation is off unless the node turns it on":
-    check (not build(devConf(relay = true)).kernel.networkConf.rln.validation)
+    check (not build(devConf(relay = true)).networkConf.rln.validation)
 
     var n = devConf(relay = true)
     n.rlnDisableValidation = Opt.some(false)
-    check not (not build(n).kernel.networkConf.rln.validation)
+    check not (not build(n).networkConf.rln.validation)
 
   test "discv5 and Rendezvous are off, mix key rotation on":
     var n = devConf(relay = true)
     n.mix = Opt.some(true)
     let conf = build(n)
     check:
-      conf.setup.discv5Conf.isNone()
-      not conf.setup.rendezvous
-      conf.setup.mixConf.get().keyRotation
+      conf.discv5Conf().get().isNone()
+      not conf.rendezvousEnabled()
+      conf.mixConf().get().get().keyRotation
 
   test "Rendezvous stays off without service discovery":
     var n = devConf(relay = true)
     n.enableKadDiscovery = Opt.some(false)
     let conf = build(n)
     check:
-      conf.setup.kademliaDiscoveryConf.isNone()
-      not conf.setup.rendezvous
+      conf.kademliaConf().get().isNone()
+      not conf.rendezvousEnabled()
 
   test "a node's own Rendezvous and key rotation settings win":
     var n = devConf(relay = true)
@@ -756,8 +756,8 @@ suite "Waku Conf - logos.dev preset":
     n.mixKeyRotation = Opt.some(false)
     let conf = build(n)
     check:
-      conf.setup.rendezvous
-      not conf.setup.mixConf.get().keyRotation
+      conf.rendezvousEnabled()
+      not conf.mixConf().get().get().keyRotation
 
   test "the other presets keep validation on and the Rendezvous rule":
     var n = cliConf("logos.test")
@@ -765,9 +765,9 @@ suite "Waku Conf - logos.dev preset":
     n.enableKadDiscovery = Opt.some(false)
     let conf = build(n)
     check:
-      not (not conf.kernel.networkConf.rln.validation)
-      conf.setup.rendezvous
-      conf.setup.mixConf.isNone() or not conf.setup.mixConf.get().keyRotation
+      not (not conf.networkConf.rln.validation)
+      conf.rendezvousEnabled()
+      conf.mixConf().get().isNone() or not conf.mixConf().get().get().keyRotation
 
 suite "Waku Conf - static nodes and the DNS discovery URL":
   test "a DNS discovery URL that is no enrtree is kept for DNS discovery":
@@ -775,15 +775,15 @@ suite "Waku Conf - static nodes and the DNS discovery URL":
     n.dnsDiscoveryUrl = "/dns4/example.org/tcp/30303"
     let conf = build(n)
     check:
-      conf.setup.dnsDiscoveryConf.get().enrTreeUrl == n.dnsDiscoveryUrl
-      conf.setup.staticNodes.len == 0
+      conf.dnsDiscoveryConf().get().get().enrTreeUrl == n.dnsDiscoveryUrl
+      conf.staticNodes().get().len == 0
 
   test "the node's DNS discovery URL wins over the preset's":
     var n = cliConf("twn")
     n.dnsDiscoveryUrl =
       "enrtree://AOGYWMBYOUIMOENHXCHILPKY3ZRFEULMFI4DOM442QSZ73TT2A7VI@custom.example.org"
     let conf = build(n)
-    check conf.setup.dnsDiscoveryConf.get().enrTreeUrl == n.dnsDiscoveryUrl
+    check conf.dnsDiscoveryConf().get().get().enrTreeUrl == n.dnsDiscoveryUrl
 
   test "a blank DNS discovery URL fails":
     var n = cliConf()
@@ -792,7 +792,7 @@ suite "Waku Conf - static nodes and the DNS discovery URL":
 
 suite "Waku Conf - a NetworkConf preset built directly":
   # The direct KernelConf path must build what --preset builds on the CLI.
-  proc presetConf(preset: string, relay: bool): Result[Resolved, string] =
+  proc presetConf(preset: string, relay: bool): Result[KernelConf, string] =
     let net = ?NetworkConf.init(preset = preset)
     let protocols = ProtocolsConf(relay: relay)
     return KernelConf(networkConf: net, protocolsConf: protocols).resolveAll()
@@ -801,15 +801,15 @@ suite "Waku Conf - a NetworkConf preset built directly":
     let conf = presetConf("logos.dev", relay = true).valueOr:
       raiseAssert error
     check:
-      conf.setup.rlnRelay.isNone()
-      conf.setup.rlnEvmConf.isNone()
+      conf.rlnEnabled().isNone()
+      conf.rlnEvmConf().get().isNone()
 
   test "a network's RLN is for its relay nodes only":
     let conf = presetConf("twn", relay = false).valueOr:
       raiseAssert error
     check:
-      conf.setup.rlnRelay.isNone()
-      conf.setup.rlnEvmConf.isNone()
+      conf.rlnEnabled().isNone()
+      conf.rlnEvmConf().get().isNone()
 
   test "a relay node of an RLN network runs RLN":
     check presetConf("twn", relay = true).isErr() # it needs an eth client
@@ -818,12 +818,12 @@ suite "Waku Conf - a NetworkConf preset built directly":
     for preset in ["twn", "status.prod", "status.staging"]:
       let conf = presetConf(preset, relay = false).valueOr:
         raiseAssert error
-      check not conf.setup.rendezvous
+      check not conf.rendezvousEnabled()
 
   test "a relay node serves Rendezvous where the network has no Kademlia":
     let conf = presetConf("status.prod", relay = true).valueOr:
       raiseAssert error
-    check conf.setup.rendezvous
+    check conf.rendezvousEnabled()
 
   test "a rotating mix key takes no static mix node":
     var k = KernelConf(networkConf: NetworkConf.init(preset = "logos.test").get())
@@ -833,5 +833,5 @@ suite "Waku Conf - a NetworkConf preset built directly":
     k.protocolsConf.mix.enabled = true
     let conf = build(k)
     check:
-      conf.setup.mixConf.get().keyRotation
-      conf.setup.mixConf.get().mixnodes.len == 0
+      conf.mixConf().get().get().keyRotation
+      conf.mixConf().get().get().mixnodes.len == 0

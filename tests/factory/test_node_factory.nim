@@ -38,7 +38,9 @@ import
   logos_delivery/waku/waku_peer_exchange/protocol,
   logos_delivery/waku/rln/rln_lez/transport,
   logos_delivery/waku/factory/networks_config
-import logos_delivery/conf/kernel_conf
+import
+  logos_delivery/conf/kernel_conf,
+  logos_delivery/waku/factory/[node_factory, internal_config]
 import ../testlib/resolved_conf
 
 proc servicePeerGauge(codec: string): float64 =
@@ -78,7 +80,7 @@ suite "Node Factory":
 
   asynctest "A node given no DNS servers resolves names through the host":
     var conf = defaultTestKernelConf().resolveAll().get()
-    conf.kernel.nodeConf.transport.dnsNameServers = @[]
+    conf.nodeConf.transport.dnsNameServers = @[]
 
     let node = (await setupNode(conf, relay = Relay.new())).valueOr:
       raiseAssert error
@@ -87,7 +89,7 @@ suite "Node Factory":
 
   asynctest "A node given no DNS servers connects to a peer at a dns4 localhost address":
     var conf = defaultTestKernelConf().resolveAll().get()
-    conf.kernel.nodeConf.transport.dnsNameServers = @[]
+    conf.nodeConf.transport.dnsNameServers = @[]
 
     let node = (await setupNode(conf, relay = Relay.new())).valueOr:
       raiseAssert error
@@ -109,7 +111,7 @@ suite "Node Factory":
 
   asynctest "The store client reads a full page of the configured message size":
     var conf = defaultTestKernelConf().resolveAll().get()
-    conf.kernel.networkConf.maxMessageSizeBytes = 1024 * 1024
+    conf.networkConf.maxMessageSizeBytes = 1024 * 1024
 
     let node = (await setupNode(conf, relay = Relay.new())).valueOr:
       raiseAssert error
@@ -227,9 +229,9 @@ suite "Node Factory":
 
     # And a filter client
     let client = newTestWakuNode(
-      generateSecp256k1Key(), clusterId = conf.kernel.networkConf.clusterId
+      generateSecp256k1Key(), clusterId = conf.networkConf.clusterId
     )
-    client.mountMetadata(conf.kernel.networkConf.clusterId, @[]).isOkOr:
+    client.mountMetadata(conf.networkConf.clusterId, @[]).isOkOr:
       raiseAssert error
     await allFutures(node.start(), client.start())
     defer:
@@ -261,9 +263,9 @@ suite "Node Factory":
 
     # And a filter client
     let client = newTestWakuNode(
-      generateSecp256k1Key(), clusterId = conf.kernel.networkConf.clusterId
+      generateSecp256k1Key(), clusterId = conf.networkConf.clusterId
     )
-    client.mountMetadata(conf.kernel.networkConf.clusterId, @[]).isOkOr:
+    client.mountMetadata(conf.networkConf.clusterId, @[]).isOkOr:
       raiseAssert error
     await allFutures(node.start(), client.start())
     defer:
@@ -498,9 +500,9 @@ suite "Node Factory":
     let node = (await setupNode(conf, relay = Relay.new())).valueOr:
       raiseAssert error
     let client = newTestWakuNode(
-      generateSecp256k1Key(), clusterId = conf.kernel.networkConf.clusterId
+      generateSecp256k1Key(), clusterId = conf.networkConf.clusterId
     )
-    client.mountMetadata(conf.kernel.networkConf.clusterId, @[]).isOkOr:
+    client.mountMetadata(conf.networkConf.clusterId, @[]).isOkOr:
       raiseAssert error
     await allFutures(node.start(), client.start())
     defer:
@@ -533,7 +535,7 @@ suite "Node Factory":
     let node = (await setupNode(conf, relay = Relay.new())).valueOr:
       raiseAssert error
     let listenShard =
-      $RelayShard(clusterId: conf.kernel.networkConf.clusterId, shardId: 64)
+      $RelayShard(clusterId: conf.networkConf.clusterId, shardId: 64)
 
     check node.subscriptionManager.extraListenShards == @[PubsubTopic(listenShard)]
 
@@ -541,7 +543,7 @@ suite "Node Factory":
       raiseAssert error
     check:
       PubsubTopic(
-        $RelayShard(clusterId: conf.kernel.networkConf.clusterId, shardId: 32)
+        $RelayShard(clusterId: conf.networkConf.clusterId, shardId: 32)
       ) in node.subscriptionManager.shards
       PubsubTopic(listenShard) in node.subscriptionManager.shards
 
@@ -658,7 +660,7 @@ suite "Node Factory":
 
   test "ENR configuration trims multiaddrs until record fits":
     var conf = defaultTestKernelConf().resolveAll().get()
-    let bindIp = conf.setup.endpointConf.p2pListenAddress
+    let bindIp = conf.nodeConf.transport.endpointConf().get().p2pListenAddress
     let bindPort = Port(30303)
 
     let oversizedMultiaddrs = (0 .. 11).mapIt(
@@ -671,12 +673,12 @@ suite "Node Factory":
     )
 
     let netConfig = NetConfig.init(
-      clusterId = conf.kernel.networkConf.clusterId,
+      clusterId = conf.networkConf.clusterId,
       bindIp = bindIp,
       bindPort = bindPort,
       extMultiAddrs = oversizedMultiaddrs,
       extMultiAddrsOnly = true,
-      wakuFlags = Opt.some(conf.setup.wakuFlags),
+      wakuFlags = Opt.some(conf.wakuFlags()),
     ).valueOr:
       raiseAssert error
 

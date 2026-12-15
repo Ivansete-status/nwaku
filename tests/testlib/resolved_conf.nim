@@ -1,58 +1,40 @@
 {.push raises: [].}
 
+import results, libp2p/crypto/crypto
 import
-  results,
-  chronos,
-  libp2p/crypto/crypto,
-  libp2p/protocols/connectivity/relay/relay,
-  eth/p2p/discoveryv5/enr
-import
-  logos_delivery/waku/[waku_node, net/net_config, waku_core/peers],
-  logos_delivery/waku/factory/[node_factory, internal_config],
-  logos_delivery/waku/discovery/self_advertisement,
+  logos_delivery/waku/factory/waku_conf,
+  logos_delivery/waku/waku_enr/capabilities,
   logos_delivery/conf/kernel_conf,
   logos_delivery/conf/adaptors/node_conf_adaptor,
-  logos_delivery/waku/factory/node_setup,
   tools/confutils/cli_args
 
-export kernel_conf, node_setup
+export kernel_conf, waku_conf
 
-type Resolved* = object
-  ## A `KernelConf` and what the kernel derives from it, for tests that check both.
-  kernel*: KernelConf
-  setup*: NodeSetup
+proc resolveAll*(k: KernelConf): Result[KernelConf, string] =
+  ## `k` as the kernel reads it: validated, with the node key set.
+  var conf = k
+  conf.nodeConf.ensureNodeKey(crypto.newRng()).isOkOr:
+    return err("could not set the node key: " & error)
+  conf.validate().isOkOr:
+    return err("invalid kernel config: " & error)
+  return ok(conf)
 
-proc resolveAll*(k: KernelConf): Result[Resolved, string] =
-  let setup = ?NodeSetup.init(k)
-  return ok(Resolved(kernel: k, setup: setup))
-
-proc resolveAll*(n: NodeCliConf): Result[Resolved, string] =
+proc resolveAll*(n: NodeCliConf): Result[KernelConf, string] =
   let k = KernelConf.init(n).valueOr:
     return err("could not resolve the kernel config: " & error)
   return k.resolveAll()
 
-# Test shortcuts that pass both halves of a `Resolved` to the kernel.
-
-proc setupNode*(
-    r: Resolved, rng: crypto.Rng = crypto.newRng(), relay: Relay
-): Future[Result[WakuNode, string]] =
-  return setupNode(r.kernel, r.setup, rng, relay)
-
-proc startNode*(
-    node: WakuNode, r: Resolved, dynamicBootstrapNodes: seq[RemotePeerInfo] = @[]
-): Future[Result[void, string]] =
-  return startNode(node, r.kernel, r.setup, dynamicBootstrapNodes)
-
-proc enrConfiguration*(
-    r: Resolved, netConfig: NetConfig, seqNum: uint64 = 1
-): Result[enr.Record, string] =
-  return enrConfiguration(r.kernel, r.setup, netConfig, seqNum)
-
-func advertisesMix*(r: Resolved): bool =
-  return r.setup.advertisesMix()
-
-proc selfAdvertisementData*(r: Resolved, shards: seq[uint16]): seq[byte] =
-  return selfAdvertisementData(r.kernel.networkConf.clusterId, r.setup, shards)
-
-proc deliveryAdvertPart*(r: Resolved, shards: seq[uint16]): GetSelfAdvert =
-  return deliveryAdvertPart(r.kernel.networkConf.clusterId, r.setup, shards)
+proc withCapabilities*(k: KernelConf, flags: CapabilitiesBitfield): KernelConf =
+  ## `k` running the protocols whose capabilities `flags` lists.
+  var conf = k
+  conf.protocolsConf.relay = flags.supportsCapability(Capabilities.Relay)
+  conf.protocolsConf.lightpush.enabled = flags.supportsCapability(Capabilities.Lightpush)
+  conf.protocolsConf.filter.enabled = flags.supportsCapability(Capabilities.Filter)
+  conf.protocolsConf.store.enabled = flags.supportsCapability(Capabilities.Store)
+  conf.protocolsConf.store.sync =
+    if flags.supportsCapability(Capabilities.Sync):
+      Opt.some(StoreSyncConf(rangeSec: 3600, intervalSec: 300, relayJitterSec: 20))
+    else:
+      Opt.none(StoreSyncConf)
+  conf.protocolsConf.mix.enabled = flags.supportsCapability(Capabilities.Mix)
+  return conf

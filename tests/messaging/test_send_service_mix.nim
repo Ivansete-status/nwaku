@@ -1514,7 +1514,7 @@ suite "Mix send path - exit peer selection":
     nodeConf.mixAllowAllAddresses = allowAllAddresses
     let conf = nodeConf.resolveAll().valueOr:
       raiseAssert error
-    return (await Waku.new(conf.kernel)).expect("Waku.new")
+    return (await Waku.new(conf)).expect("Waku.new")
 
   asyncSetup:
     waku = await mixWaku(allowAllAddresses = true)

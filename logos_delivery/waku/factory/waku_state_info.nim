@@ -7,7 +7,7 @@
 import std/[json, strutils]
 import metrics, eth/p2p/discoveryv5/enr, libp2p/peerid
 import logos_delivery/waku/[waku_node, net/bound_ports]
-import logos_delivery/waku/factory/node_setup
+import logos_delivery/conf/kernel_conf
 
 type
   NodeInfoId* {.pure.} = enum

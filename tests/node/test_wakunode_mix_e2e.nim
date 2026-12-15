@@ -459,7 +459,7 @@ suite "Waku Mix - end to end transport":
     # So the relay events of the other test nodes do not reach its send service.
     var waku: Waku
     lockNewGlobalBrokerContext:
-      waku = (await Waku.new(conf.kernel)).expect("Waku.new")
+      waku = (await Waku.new(conf)).expect("Waku.new")
     defer:
       discard await waku.stop()
     let kp = generateKeyPair().expect("mix key pair")

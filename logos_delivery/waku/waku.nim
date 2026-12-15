@@ -52,13 +52,14 @@ import
     requests/node_state_requests,
     factory/node_factory,
     factory/internal_config,
+    factory/waku_conf,
     factory/app_callbacks,
     persistency/persistency,
     waku_lightpush/client,
     waku_lightpush_legacy/client,
     waku_store/client,
   ],
-  ./factory/node_setup,
+  logos_delivery/conf/kernel_conf,
   ./factory/waku_state_info,
   ./waku_core/topics/shard_ids
 
@@ -80,8 +81,7 @@ const DefaultEnrReconcileInterval* = 5.seconds
 
 type Waku* = ref object ## Implements `KernelApi` (ops in `waku/api/*`).
   stateInfo*: WakuStateInfo
-  conf*: KernelConf
-  setup*: NodeSetup ## What the kernel derived from `conf` once.
+  conf*: KernelConf ## Validated, with the node key set.
   rng*: crypto.Rng
 
   key: crypto.PrivateKey
@@ -153,7 +153,6 @@ proc newCircuitRelay(isRelayClient: bool): Relay =
 proc setupAppCallbacks(
     node: WakuNode,
     conf: KernelConf,
-    setup: NodeSetup,
     appCallbacks: AppCallbacks,
     healthMonitor: NodeHealthMonitor,
 ): Result[void, string] =
@@ -165,7 +164,9 @@ proc setupAppCallbacks(
     if node.wakuRelay.isNil():
       return err("Cannot configure relayHandler callback without Relay mounted")
 
-    for shardId in setup.subscribeShards.deduplicate():
+    let subscribeShards = conf.subscribeShards().valueOr:
+      return err("could not derive the shards of the relay handler: " & error)
+    for shardId in subscribeShards.deduplicate():
       let topic = $RelayShard(clusterId: conf.networkConf.clusterId, shardId: shardId)
       node.subscribe((kind: PubsubSub, topic: topic), appCallbacks.relayHandler).isOkOr:
         return err(fmt"Could not subscribe {topic}: " & $error)
@@ -227,28 +228,36 @@ proc new*(
   logging.setupLog(log.level, log.format, log.output).isOkOr:
     return err("could not set up logging in Waku.new: " & error)
 
-  let setup = ?NodeSetup.init(conf, rng)
-  setup.logConf(conf)
+  var conf = conf
+  conf.nodeConf.ensureNodeKey(rng).isOkOr:
+    return err("could not set the node key: " & error)
+  conf.validate().isOkOr:
+    return err("invalid kernel config: " & error)
+  conf.logConf()
+
+  let discv5Conf = conf.discv5Conf().valueOr:
+    return err("could not derive the discv5 config: " & error)
+  let externalDiscoveryConf = conf.externalDiscoveryConf().valueOr:
+    return err("could not derive the external discovery config: " & error)
 
   let relay = newCircuitRelay(conf.nodeConf.transport.circuitRelayClient)
 
-  let node = (await setupNode(conf, setup, rng, relay)).valueOr:
+  let node = (await setupNode(conf, rng, relay)).valueOr:
     error "Failed setting up node", error = $error
     return err("Failed setting up node: " & $error)
 
   let healthMonitor =
     NodeHealthMonitor.new(node, conf.nodeConf.transport.dnsNameServers)
 
-  node.setupAppCallbacks(conf, setup, appCallbacks, healthMonitor).isOkOr:
+  node.setupAppCallbacks(conf, appCallbacks, healthMonitor).isOkOr:
     error "Failed setting up app callbacks", error = error
     return err("Failed setting up app callbacks: " & $error)
 
   var waku = Waku(
     stateInfo: WakuStateInfo.init(node, conf),
     conf: conf,
-    setup: setup,
     rng: rng,
-    key: setup.nodeKey,
+    key: conf.nodeConf.nodeKey.get(),
     node: node,
     healthMonitor: healthMonitor,
     appCallbacks: appCallbacks,
@@ -257,14 +266,14 @@ proc new*(
 
   waku.node.setupSwitchServices(conf, relay, rng)
 
-  if setup.discv5Conf.isSome():
+  if discv5Conf.isSome():
     waku.discv5Discovery = Discv5PeerDiscovery.create(
-      setup.discv5Conf.get(), setup.endpointConf.p2pListenAddress, rng
+      discv5Conf.get(), conf.nodeConf.transport.address, rng
     )
     node.attachDiscovery(waku.discv5Discovery)
 
-  if setup.externalDiscoveryConf.isSome():
-    let extConf = setup.externalDiscoveryConf.get()
+  if externalDiscoveryConf.isSome():
+    let extConf = externalDiscoveryConf.get()
     waku.externalDiscovery = ExternalServiceDiscovery.create(
       conf.networkConf.clusterId, extConf.serviceLookupInterval,
       extConf.randomLookupInterval,
@@ -278,7 +287,7 @@ proc new*(
   ## unlike the node-state getters it stays registered across stop/start for
   ## the instance's lifetime: a host may query it while the node is stopped.
   discard GetDiscoveryRequirements.reprovideIt(waku.brokerCtx):
-    let ext = setup.externalDiscoveryConf
+    let ext = externalDiscoveryConf
     ok(
       DiscoveryRequirements(
         isExternalServiceDiscoveryProvided: ext.isSome(),
@@ -298,21 +307,32 @@ proc getRunningNetConfig(waku: Waku): Future[Result[NetConfig, string]] {.async.
   ).valueOr:
     return err("Could not retrieve ports: " & error)
 
+  template transport(): untyped =
+    waku.conf.nodeConf.transport
+
   if tcpPort.isSome():
-    waku.setup.endpointConf.p2pTcpPort = tcpPort.get()
+    # An unset QUIC port follows the TCP port: keep the one QUIC was given.
+    if transport.quic and transport.quicPort.isNone():
+      transport.quicPort = Opt.some(transport.tcpPort)
+    transport.tcpPort = tcpPort.get()
 
   if websocketPort.isSome() and waku.conf.nodeConf.transport.websocket.isSome():
     waku.conf.nodeConf.transport.websocket.get().port = websocketPort.get()
 
-  if quicPort.isSome() and waku.setup.quicConf.isSome():
-    waku.setup.quicConf.get().port = quicPort.get()
+  if quicPort.isSome() and transport.quic:
+    transport.quicPort = Opt.some(quicPort.get())
+
+  let endpointConf = waku.conf.nodeConf.transport.endpointConf().valueOr:
+    return err("could not derive the endpoint config: " & error)
+  let discv5Conf = waku.conf.discv5Conf().valueOr:
+    return err("could not derive the discv5 config: " & error)
 
   # Rebuild NetConfig from the bound ports already read back into the config.
   let netConf = (
     await networkConfiguration(
-      waku.conf.networkConf.clusterId, waku.setup.endpointConf, waku.setup.discv5Conf,
-      waku.conf.nodeConf.transport.websocket, waku.setup.quicConf, waku.setup.wakuFlags,
-      waku.conf.nodeConf.transport.dnsNameServers,
+      waku.conf.networkConf.clusterId, endpointConf, discv5Conf,
+      waku.conf.nodeConf.transport.websocket, waku.conf.nodeConf.transport.quicConf(),
+      waku.conf.wakuFlags(), waku.conf.nodeConf.transport.dnsNameServers,
     )
   ).valueOr:
     return err("Could not update NetConfig: " & error)
@@ -328,7 +348,7 @@ proc updateEnr(waku: Waku): Future[Result[void, string]] {.async.} =
   if not waku.wakuDiscv5.isNil():
     seqNum = max(seqNum, waku.wakuDiscv5.protocol.localNode.record.seqNum)
 
-  let record = enrConfiguration(waku.conf, waku.setup, netConf, seqNum + 1).valueOr:
+  let record = enrConfiguration(waku.conf, netConf, seqNum + 1).valueOr:
     return err("ENR setup failed: " & error)
 
   if isClusterMismatched(record, waku.conf.networkConf.clusterId):
@@ -439,8 +459,11 @@ proc updateWaku(waku: Waku): Future[Result[void, string]] {.async.} =
 proc startDnsDiscoveryRetryLoop(waku: Waku): Future[void] {.async.} =
   while true:
     await sleepAsync(30.seconds)
-    if waku.setup.dnsDiscoveryConf.isSome():
-      let dnsDiscoveryConf = waku.setup.dnsDiscoveryConf.get()
+    let dnsDiscoveryConf = waku.conf.dnsDiscoveryConf().valueOr:
+      debug "Deriving the DNS discovery config failed", error = error
+      continue
+    if dnsDiscoveryConf.isSome():
+      let dnsDiscoveryConf = dnsDiscoveryConf.get()
       waku.dynamicBootstrapNodes = (
         await waku_dnsdisc.retrieveDynamicBootstrapNodes(
           dnsDiscoveryConf.enrTreeUrl, waku.conf.nodeConf.transport.dnsNameServers
@@ -560,8 +583,10 @@ proc start*(waku: Waku): Future[Result[void, string]] {.async: (raises: []).} =
   # failed start clears it again.
   waku.provideNodeState()
 
-  if waku.setup.dnsDiscoveryConf.isSome():
-    let dnsDiscoveryConf = waku.setup.dnsDiscoveryConf.get()
+  let dnsDiscoveryConf = waku.conf.dnsDiscoveryConf().valueOr:
+    return err("could not derive the DNS discovery config: " & error)
+  if dnsDiscoveryConf.isSome():
+    let dnsDiscoveryConf = dnsDiscoveryConf.get()
     let dynamicBootstrapNodesRes =
       try:
         await waku_dnsdisc.retrieveDynamicBootstrapNodes(
@@ -585,7 +610,7 @@ proc start*(waku: Waku): Future[Result[void, string]] {.async: (raises: []).} =
         return err(error)
     except CancelledError:
       return err("Mix RLN startup cancelled")
-  (await startNode(waku.node, waku.conf, waku.setup, waku.dynamicBootstrapNodes)).isOkOr:
+  (await startNode(waku.node, waku.conf, waku.dynamicBootstrapNodes)).isOkOr:
     return err("error while calling startNode: " & $error)
 
   let bound = getPorts(waku.node.switch.peerInfo.listenAddrs).valueOr:
@@ -613,7 +638,7 @@ proc start*(waku: Waku): Future[Result[void, string]] {.async: (raises: []).} =
       return err("failed to read discv5 backend info: " & error)
     if discoveryInfo.boundPorts.len > 0:
       waku.node.ports.discv5Udp = discoveryInfo.boundPorts[0]
-      waku.setup.discv5Conf.get().udpPort = Port(discoveryInfo.boundPorts[0])
+      waku.conf.nodeConf.discovery.discv5UdpPort = Port(discoveryInfo.boundPorts[0])
 
   ## Set the callback before the explicit refresh in updateWaku,
   ## so a commit in between reaches the ENR.
@@ -640,8 +665,10 @@ proc start*(waku: Waku): Future[Result[void, string]] {.async: (raises: []).} =
   except CatchableError:
     return err("Caught exception in start: " & getCurrentExceptionMsg())
 
+  let subscribeShards = waku.conf.subscribeShards().valueOr:
+    return err("could not derive the subscribed shards: " & error)
   waku.node.subscriptionManager.subscribeConfiguredShards(
-    waku.conf.networkConf.clusterId, waku.setup.subscribeShards
+    waku.conf.networkConf.clusterId, subscribeShards
   ).isOkOr:
     return err("failed to subscribe relay to configured shards: " & $error)
 
@@ -655,14 +682,10 @@ proc start*(waku: Waku): Future[Result[void, string]] {.async: (raises: []).} =
   ## the ones we are actually on.
   ## The node advertises again when its record changes: a new mix key, or a Mix
   ## membership that arrives or ends later.
-  if waku.setup.wakuFlags.isServiceNode():
+  if waku.conf.wakuFlags().isServiceNode():
     let provided = GetSelfAdvert.provideIt(waku.node.advertCtx):
       return ok(
-        deliveryAdvertPart(
-          waku.conf.networkConf.clusterId,
-          waku.setup,
-          waku.node.getShardsGetter(waku.setup.subscribeShards)(),
-        )
+        deliveryAdvertPart(waku.conf, waku.node.getShardsGetter(subscribeShards)())
       )
     let provider = provided.valueOr:
       return err("failed to provide the delivery advertisement: " & error)
