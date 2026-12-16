@@ -14,6 +14,12 @@ By default the node runs as a Core node. To run an Edge node, add `--relay=false
 |---|---|---|
 | `--reliability` | Confirm each send with a Store node | off |
 | `--anonymity-level` | Mix anonymity level: `None`, `Preferred` or `Required`. A level above `None` mounts mix. | `None` |
+| `--rate-limit-enabled` | Enforce the per-epoch send rate limit | off |
+| `--rate-limit-epoch-sec` | Send rate-limit epoch length, in seconds | `600` |
+| `--rate-limit-messages-per-epoch` | Messages admitted per epoch | `1` |
+| `--rate-limit-approached-threshold-percent` | Share of the epoch budget at which the quota counts as approached | `80` |
+| `--backfill-enabled` | Store catch-up of missed messages after a start | on |
+| `--backfill-request-timeout-seconds` | Timeout of one Store catch-up query, 1 to 300 | `10` |
 
 By default, a mix path uses a mix node only at a public address. On a local simulation or a private network, set `--mix-allow-all-addresses` on each node.
 

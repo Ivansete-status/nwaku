@@ -42,7 +42,7 @@ suite "FFI messaging API logosdelivery_max_payload_size":
   proc newFfiDelivery(level: AnonymityLevel): Future[LogosDelivery] {.async.} =
     var conf = defaultTestNodeConf()
     conf.kernel.quicSupport = false
-    conf.messaging.anonymityLevel = Opt.some(level)
+    conf.anonymityLevel = Opt.some(level)
     var delivery: LogosDelivery
     lockNewGlobalBrokerContext:
       delivery = (await LogosDelivery.new(conf)).expect("LogosDelivery.new")

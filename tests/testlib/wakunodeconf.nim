@@ -5,7 +5,7 @@
 
 import std/net, results
 import
-  logos_delivery/api/conf/messaging_conf,
+  logos_delivery/conf/adaptors/node_conf_adaptor,
   logos_delivery/waku/persistency/persistency,
   tools/confutils/cli_args
 
@@ -16,8 +16,10 @@ const TestClusterId* = 3'u16
 proc defaultTestWakuNodeConf*(
     mode = LogosDeliveryMode.Core, numShards: uint16 = 1, rest = false
 ): NodeCliConf =
-  var conf = MessagingClientConf().toWakuNodeConf(mode).valueOr:
-      raiseAssert error
+  var conf = defaultApiNodeCliConf().valueOr:
+    raiseAssert error
+  applyMode(conf, mode)
+  applyModeFlags(conf, DefaultKernelModeFlags)
   # Core mode can turn mix on (`CoreModeMix`). A test node mounts mix only when
   # its test asks for it, with `mix` or an anonymity level.
   conf.mix = Opt.none(bool)
