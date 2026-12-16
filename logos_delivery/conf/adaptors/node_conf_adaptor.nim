@@ -1,6 +1,6 @@
-## The `NodeCliConf` of the CLI and of the library JSON to a `KernelConf`. The
-## network preset is expanded here: a set flag wins, and the preset's lists
-## follow the node's own.
+## The `NodeCliConf` of the CLI, of the library JSON and of the Nim API to a
+## `KernelConf` and a `MessagingConf`. The mode and the network preset are
+## expanded here: a set flag wins, and the preset's lists follow the node's own.
 
 {.push raises: [].}
 
@@ -10,6 +10,7 @@ import
   logos_delivery/waku/factory/[waku_conf, waku_conf_parts],
   tools/confutils/cli_args,
   ../kernel_conf,
+  ../messaging_conf,
   ../network/network_conf
 
 logScope:
@@ -305,10 +306,32 @@ proc buildKernelConf(self: NodeCliConf): Result[KernelConf, string] =
   )
 
 proc init*(T: typedesc[KernelConf], cli: NodeCliConf): Result[KernelConf, string] =
-  ## The `KernelConf` of `cli`, warning about each flag it ignores.
-  let k = cli.buildKernelConf().valueOr:
+  ## The `KernelConf` of `cli`, warning about each flag it ignores. A protocol
+  ## flag that neither `cli` nor a mode set takes `DefaultKernelModeFlags`.
+  var expanded = cli
+  applyModeFlags(expanded, DefaultKernelModeFlags)
+  let k = expanded.buildKernelConf().valueOr:
     return err("invalid kernel config: " & error)
-  logConfigWarnings(cli, k)
+  logConfigWarnings(expanded, k)
   return ok(k)
+
+proc init*(
+    T: typedesc[MessagingConf], cli: NodeCliConf
+): Result[MessagingConf, string] =
+  ## The default messaging config of the node `cli` describes. The caller sets
+  ## what the user gave.
+  discard toNetworkPresetConf(cli.preset, Opt.none(uint16)).valueOr:
+    return err("invalid network preset for the messaging config: " & error)
+  return ok(MessagingConf(anonymityLevel: DefaultAnonymityLevel))
+
+proc defaultApiNodeCliConf*(): Result[NodeCliConf, string] =
+  ## The base of a node configured through the library: the kernel defaults
+  ## with ephemeral ports, and no protocol flag, so that the mode sets them.
+  var conf = defaultKernelConf(modeFlags = ModeProtocolFlags()).valueOr:
+    return err("could not load the kernel defaults: " & error)
+  conf.tcpPort = Port(0)
+  conf.discv5UdpPort = Port(0)
+  conf.websocketPort = Port(0)
+  return ok(conf)
 
 {.pop.}

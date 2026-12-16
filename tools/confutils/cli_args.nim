@@ -21,7 +21,6 @@ import
 
 import
   logos_delivery/api/conf/modes,
-  logos_delivery/api/conf/messaging_node_conf,
   logos_delivery/waku/net/nat_strategy,
   logos_delivery/waku/factory/[waku_conf, networks_config, preset_registry],
   logos_delivery/waku/common/[logging],
@@ -38,7 +37,7 @@ import ./envvar as confEnvvarDefs, ./envvar_net as confEnvvarNet
 
 export
   confTomlDefs, confTomlNet, confEnvvarDefs, confEnvvarNet, ProtectedShard,
-  DefaultMaxWakuMessageSizeStr, modes, messaging_node_conf
+  DefaultMaxWakuMessageSizeStr, modes
 
 logScope:
   topics = "waku cli args"
@@ -924,8 +923,8 @@ proc defaultKernelConf*(
   except CatchableError:
     return err("exception in defaultKernelConf: " & getCurrentExceptionMsg())
 
-type LogosDeliveryNodeConf* = object
-  ## LogosDeliveryNodeConf is the kernel configuration with one additional
+type NodeAppConf* = object
+  ## NodeAppConf is the kernel configuration with one additional
   ## field and the Messaging API flags.
   ##
   ## `messagingApi` mounts the messaging client above the kernel; it is never
@@ -934,7 +933,7 @@ type LogosDeliveryNodeConf* = object
   ## The node has no mode: each protocol has its own flag, and the defaults add
   ## up to a Core node. An Edge node sets the protocol flags off.
   ##
-  ## `messaging` holds the Messaging API flags. They need `messagingApi`.
+  ## The Messaging API flags need `messagingApi`.
   messagingApi* {.
     desc:
       "Run the Messaging API (messaging client) above the kernel. Off runs the transport kernel only.",
@@ -942,16 +941,33 @@ type LogosDeliveryNodeConf* = object
     name: "messaging-api"
   .}: bool
 
-  messaging* {.flatten.}: MessagingNodeConf
+  ## Messaging API. These need `messagingApi`, and are Opt-typed so that a set
+  ## flag overrides the default.
+  reliabilityEnabled* {.
+    desc: "Confirm each send against a Store node: true|false. Default is false.",
+    defaultValue: Opt.none(bool),
+    name: "reliability"
+  .}: Opt[bool]
+
+  anonymityLevel* {.
+    desc:
+      "Sender anonymity level: None, Preferred or Required. A level above None mounts mix. Default is None.",
+    defaultValue: Opt.none(AnonymityLevel),
+    name: "anonymity-level"
+  .}: Opt[AnonymityLevel]
 
   kernel* {.flatten.}: NodeCliConf
 
-proc load*(T: type LogosDeliveryNodeConf, version = ""): ConfResult[T] =
+func hasMessagingFlags*(self: NodeAppConf): bool =
+  ## True when a Messaging API flag is set.
+  return self.reliabilityEnabled.isSome() or self.anonymityLevel.isSome()
+
+proc load*(T: type NodeAppConf, version = ""): ConfResult[T] =
   try:
-    let conf = LogosDeliveryNodeConf.load(
+    let conf = NodeAppConf.load(
       version = version,
       secondarySources = proc(
-          conf: LogosDeliveryNodeConf, sources: auto
+          conf: NodeAppConf, sources: auto
       ) {.gcsafe, raises: [ConfigurationError].} =
         sources.addConfigFile(Envvar, InputFile(NodeEnvvarPrefix))
 
@@ -964,12 +980,12 @@ proc load*(T: type LogosDeliveryNodeConf, version = ""): ConfResult[T] =
   except CatchableError:
     err(getCurrentExceptionMsg())
 
-proc defaultLogosDeliveryNodeConf*(): ConfResult[LogosDeliveryNodeConf] =
+proc defaultNodeAppConf*(): ConfResult[NodeAppConf] =
   try:
-    let conf = LogosDeliveryNodeConf.load(version = "", cmdLine = @[])
+    let conf = NodeAppConf.load(version = "", cmdLine = @[])
     return ok(conf)
   except CatchableError:
-    return err("exception in defaultLogosDeliveryNodeConf: " & getCurrentExceptionMsg())
+    return err("exception in defaultNodeAppConf: " & getCurrentExceptionMsg())
 
 proc toNetworkPresetConf*(
     preset: string, clusterId: Opt[uint16]
