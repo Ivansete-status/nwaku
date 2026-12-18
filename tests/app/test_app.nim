@@ -295,6 +295,11 @@ suite "Node app - Waku initialization":
       parsed["webSocket"].getInt() != 0
       parsed["discv5Udp"].getInt() != 0
       parsed["metrics"].getInt() != 0
+      # The bound ports live in the node; the config stays as given.
+      waku.conf.nodeConf.transport.tcpPort == Port(0)
+      waku.conf.nodeConf.discovery.discv5UdpPort == Port(0)
+      waku.conf.nodeConf.metrics.get().httpPort == Port(0)
+      waku.conf.nodeConf.transport.websocket.get().port == Port(0)
 
   test "a restart binds the metrics server port again":
     var kernelConf = defaultTestKernelConf()
@@ -311,13 +316,14 @@ suite "Node app - Waku initialization":
 
     (waitFor waku.start()).isOkOr:
       raiseAssert error
-    let port = waku.conf.nodeConf.metrics.get().httpPort
+    let port = waku.node.ports.metrics
     (waitFor waku.stop()).isOkOr:
       raiseAssert error
 
     check:
+      port != 0
       (waitFor waku.start()).isOk()
-      waku.conf.nodeConf.metrics.get().httpPort == port
+      waku.node.ports.metrics == port
       (waitFor waku.stop()).isOk()
       not waku.node.started
 
