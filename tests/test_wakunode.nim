@@ -20,7 +20,7 @@ import
   eth/net/utils
 import
   logos_delivery/waku/[waku_core, waku_node, node/peer_manager],
-  logos_delivery/waku/factory/internal_config,
+  logos_delivery/conf/node/transport_conf,
   ./testlib/wakucore,
   ./testlib/wakunode
 import ./testlib/resolved_conf

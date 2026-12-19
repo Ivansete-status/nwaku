@@ -336,10 +336,10 @@ suite "parseLogosDeliveryConf - JSON parsing":
     let kernel = lc.kernelConf
     var wakuConf = kernel.resolveAll().valueOr:
       raiseAssert error
-    require wakuConf.mixConf().get().isSome()
+    require wakuConf.mixMountConf().get().isSome()
     check:
       kernel.protocolsConf.mix.mixKey == Opt.some(TestMixKey)
-      wakuConf.mixConf().get().get().mixNodes == @[parseMixNode(TestMixNode).get()]
+      wakuConf.mixMountConf().get().get().mixNodes == @[parseMixNode(TestMixNode).get()]
 
   test "a messaging override sets the mix RLN options":
     let lc = parseLogosDeliveryConf(
@@ -349,8 +349,8 @@ suite "parseLogosDeliveryConf - JSON parsing":
       raiseAssert error
     let wakuConf = lc.kernelConf.resolveAll().valueOr:
       raiseAssert error
-    require wakuConf.mixConf().get().isSome()
-    let mixRlnConfig = wakuConf.mixConf().get().get().mixRlnConfig
+    require wakuConf.mixMountConf().get().isSome()
+    let mixRlnConfig = wakuConf.mixMountConf().get().get().mixRlnConfig
     require mixRlnConfig.isSome()
     check:
       mixRlnConfig.get().registryId == TestMixRlnRegistryId
@@ -364,8 +364,8 @@ suite "parseLogosDeliveryConf - JSON parsing":
       raiseAssert error
     let wakuConf = lc.kernelConf.resolveAll().valueOr:
       raiseAssert error
-    require wakuConf.mixConf().get().isSome()
-    check wakuConf.mixConf().get().get().allowAllAddresses
+    require wakuConf.mixMountConf().get().isSome()
+    check wakuConf.mixMountConf().get().get().allowAllAddresses
 
   test "a messaging override sets the mix option to allow all addresses":
     let lc = parseLogosDeliveryConf(
@@ -374,8 +374,8 @@ suite "parseLogosDeliveryConf - JSON parsing":
       raiseAssert error
     let wakuConf = lc.kernelConf.resolveAll().valueOr:
       raiseAssert error
-    require wakuConf.mixConf().get().isSome()
-    check wakuConf.mixConf().get().get().allowAllAddresses
+    require wakuConf.mixMountConf().get().isSome()
+    check wakuConf.mixMountConf().get().get().allowAllAddresses
 
   test "a messaging override sets mix key rotation":
     let lc = parseLogosDeliveryConf(
@@ -384,8 +384,8 @@ suite "parseLogosDeliveryConf - JSON parsing":
       raiseAssert error
     let wakuConf = lc.kernelConf.resolveAll().valueOr:
       raiseAssert error
-    require wakuConf.mixConf().get().isSome()
-    check wakuConf.mixConf().get().get().keyRotation
+    require wakuConf.mixMountConf().get().isSome()
+    check wakuConf.mixMountConf().get().get().keyRotation
 
   test "a messaging override rln-relay=false is recorded for the node":
     let lc = parseLogosDeliveryConf("""{"messagingOverrides": {"rln-relay": false}}""").valueOr:
@@ -410,8 +410,8 @@ suite "parseLogosDeliveryConf - JSON parsing":
       raiseAssert error
     let wakuConf = lc.kernelConf.resolveAll().valueOr:
       raiseAssert error
-    require wakuConf.mixConf().get().isSome()
-    check not wakuConf.mixConf().get().get().allowAllAddresses
+    require wakuConf.mixMountConf().get().isSome()
+    check not wakuConf.mixMountConf().get().get().allowAllAddresses
 
   test "a flat blob's anonymity level is lifted to the messaging record":
     let lc = parseLogosDeliveryConf("""{"anonymityLevel": "Preferred"}""").valueOr:
@@ -736,7 +736,7 @@ suite "LogosDeliveryConf - anonymity level":
     let wakuConf = kernelWithAnonymity(Opt.some(AnonymityLevel.Preferred))
       .resolveAll().valueOr:
         raiseAssert error
-    check wakuConf.mixConf().get().isSome()
+    check wakuConf.mixMountConf().get().isSome()
 
   test "the mix key and the mix nodes reach the kernel":
     let mixNode = parseMixNode(TestMixNode).valueOr:
@@ -919,7 +919,7 @@ suite "LogosDeliveryNodeConf - CLI frontend translation (resolveCliConf)":
     let plan = resolveCliConf(conf).expect("translate")
     check:
       plan.messagingConf.get().anonymityLevel == AnonymityLevel.Required
-      plan.kernelConf.resolveAll().get().mixConf().get().isSome()
+      plan.kernelConf.resolveAll().get().mixMountConf().get().isSome()
 
 suite "Node config mapping - a network preset that runs mix":
   proc layered(

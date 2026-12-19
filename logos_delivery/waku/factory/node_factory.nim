@@ -13,7 +13,6 @@ import
   mix_rln_spam_protection/module_api
 
 import
-  ./internal_config,
   ../rln/rln_lez/transport,
   ./networks_config,
   logos_delivery/conf/kernel_conf,
@@ -161,7 +160,7 @@ proc setupProtocols(
 
   let subscribeShards = conf.subscribeShards().valueOr:
     return err("could not derive the subscribed shards: " & error)
-  let mixConf = conf.mixConf().valueOr:
+  let mixConf = conf.mixMountConf().valueOr:
     return err("could not derive the mix config: " & error)
   let kademliaConf = conf.kademliaConf().valueOr:
     return err("could not derive the kademlia config: " & error)
@@ -508,25 +507,15 @@ proc startNode*(
 proc setupNode*(
     conf: KernelConf, rng: crypto.Rng = crypto.newRng(), relay: Relay
 ): Future[Result[WakuNode, string]] {.async.} =
-  let endpointConf = conf.nodeConf.transport.endpointConf().valueOr:
-    return err("could not set up the node: " & error)
-  let discv5Conf = conf.discv5Conf().valueOr:
-    return err("could not set up the node: " & error)
   let netConfig = (
-    await networkConfiguration(
-      conf.networkConf.clusterId,
-      endpointConf,
-      discv5Conf,
-      conf.nodeConf.transport.websocket,
-      conf.nodeConf.transport.quicConf(),
-      conf.wakuFlags(),
-      conf.nodeConf.transport.dnsNameServers,
+    await conf.nodeConf.transport.netConfig(
+      conf.networkConf.clusterId, conf.discv5UdpPort(), conf.wakuFlags()
     )
   ).valueOr:
     error "failed to create internal config", error = error
     return err("failed to create internal config: " & error)
 
-  let record = enrConfiguration(conf, netConfig).valueOr:
+  let record = conf.enrRecord(netConfig).valueOr:
     error "failed to create record", error = error
     return err("failed to create record: " & error)
 

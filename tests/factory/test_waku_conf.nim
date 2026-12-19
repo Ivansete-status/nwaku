@@ -391,8 +391,8 @@ suite "Waku Conf - mix nodes from a network preset":
 
     let conf = build(n)
 
-    check conf.mixConf().get().isSome()
-    check conf.mixConf().get().get().mixnodes.len ==
+    check conf.mixMountConf().get().isSome()
+    check conf.mixMountConf().get().get().mixnodes.len ==
       NetworkPresetConf.LogosDevConf().mixnodes.len
 
   test "with mix key rotation a preset's mix nodes stay out of the built conf":
@@ -402,8 +402,8 @@ suite "Waku Conf - mix nodes from a network preset":
 
     let conf = build(n)
 
-    check conf.mixConf().get().get().keyRotation
-    check conf.mixConf().get().get().mixnodes.len == 0
+    check conf.mixMountConf().get().get().keyRotation
+    check conf.mixMountConf().get().get().mixnodes.len == 0
 
   test "mix nodes given by the user are kept alongside the preset's":
     let extra = MixNodePubInfo(
@@ -423,7 +423,7 @@ suite "Waku Conf - mix nodes from a network preset":
 
     let conf = build(n)
 
-    check conf.mixConf().get().get().mixnodes.len ==
+    check conf.mixMountConf().get().get().mixnodes.len ==
       NetworkPresetConf.LogosDevConf().mixnodes.len + 1
 
   test "with mix key rotation the user's mix nodes are ignored too":
@@ -444,8 +444,8 @@ suite "Waku Conf - mix nodes from a network preset":
 
     let conf = build(n)
 
-    check conf.mixConf().get().get().keyRotation
-    check conf.mixConf().get().get().mixnodes.len == 0
+    check conf.mixMountConf().get().get().keyRotation
+    check conf.mixMountConf().get().get().mixnodes.len == 0
 
 suite "Waku Conf - mix node entries":
   const Key = "c288a425a6209c74ec07e2e8b6816e9b6995d1cd59b1ab482317c3dfb3ba200f"
@@ -530,7 +530,7 @@ suite "Waku Conf - the Mix capability follows the mount":
     let conf = build(cliConf("logos.dev"))
 
     check:
-      conf.mixConf().get().isNone()
+      conf.mixMountConf().get().isNone()
       not conf.wakuFlags().supportsCapability(Capabilities.Mix)
 
   test "a node that mounts mix advertises Mix":
@@ -541,7 +541,7 @@ suite "Waku Conf - the Mix capability follows the mount":
     let conf = build(n)
 
     check:
-      conf.mixConf().get().isSome()
+      conf.mixMountConf().get().isSome()
       conf.wakuFlags().supportsCapability(Capabilities.Mix)
 
   test "the user turning mix off on a preset that enables it keeps the bit off":
@@ -551,7 +551,7 @@ suite "Waku Conf - the Mix capability follows the mount":
     let conf = build(n)
 
     check:
-      conf.mixConf().get().isNone()
+      conf.mixMountConf().get().isNone()
       not conf.wakuFlags().supportsCapability(Capabilities.Mix)
 
 suite "Waku Conf - shard count limit":
@@ -701,7 +701,7 @@ suite "Waku Conf - Rendezvous and the Mix capability":
     let conf = build(n)
 
     check:
-      conf.mixConf().get().isSome()
+      conf.mixMountConf().get().isSome()
       not conf.wakuFlags().supportsCapability(Capabilities.Mix)
 
 suite "Waku Conf - logos.dev preset":
@@ -736,7 +736,7 @@ suite "Waku Conf - logos.dev preset":
     check:
       conf.discv5Conf().get().isNone()
       not conf.rendezvousEnabled()
-      conf.mixConf().get().get().keyRotation
+      conf.mixMountConf().get().get().keyRotation
 
   test "Rendezvous stays off without service discovery":
     var n = devConf(relay = true)
@@ -754,7 +754,7 @@ suite "Waku Conf - logos.dev preset":
     let conf = build(n)
     check:
       conf.rendezvousEnabled()
-      not conf.mixConf().get().get().keyRotation
+      not conf.mixMountConf().get().get().keyRotation
 
   test "the other presets keep validation on and the Rendezvous rule":
     var n = cliConf("logos.test")
@@ -764,7 +764,8 @@ suite "Waku Conf - logos.dev preset":
     check:
       not (not conf.networkConf.rln.validation)
       conf.rendezvousEnabled()
-      conf.mixConf().get().isNone() or not conf.mixConf().get().get().keyRotation
+      conf.mixMountConf().get().isNone() or
+        not conf.mixMountConf().get().get().keyRotation
 
 suite "Waku Conf - static nodes and the DNS discovery URL":
   test "a DNS discovery URL that is no enrtree is kept for DNS discovery":
@@ -830,5 +831,5 @@ suite "Waku Conf - a NetworkConf preset built directly":
     k.protocolsConf.mix.enabled = true
     let conf = build(k)
     check:
-      conf.mixConf().get().get().keyRotation
-      conf.mixConf().get().get().mixnodes.len == 0
+      conf.mixMountConf().get().get().keyRotation
+      conf.mixMountConf().get().get().mixnodes.len == 0
