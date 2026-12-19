@@ -5,6 +5,7 @@ import results
 import chronos, testutils/unittests
 
 import logos_delivery
+import logos_delivery/waku/api/capabilities
 import ./testlib/wakunodeconf
 
 suite "LogosDelivery API - Create node":
@@ -29,6 +30,19 @@ suite "LogosDelivery API - Create node":
       not ld.isNil()
       ld.waku.conf.networkConf.clusterId == 3
       ld.waku.conf.protocolsConf.relay == true
+
+  asyncTest "a node reports the protocols it mounted as its capabilities":
+    let nodeConf = defaultTestWakuNodeConf()
+    let ld = (
+      await LogosDelivery.new(
+        LogosDeliveryConf
+          .init(nodeConf, MessagingConf.init(nodeConf).expect("messaging conf"))
+          .expect("node conf")
+      )
+    ).valueOr:
+      raiseAssert "LogosDelivery.new failed: " & error
+
+    check KernelCapability.Relay in ld.waku.capabilities()
 
   asyncTest "Create node with full configuration":
     ## Given
@@ -94,3 +108,10 @@ suite "LogosDelivery API - Create node":
       ld.waku.conf.staticNodes().get().len == 1
       ld.waku.conf.staticNodes().get()[0] ==
         "/ip4/127.0.0.1/tcp/60000/p2p/16Uuu2HBmAcHvhLqQKwSSbX6BG5JLWUDRcaLVrehUVqpw7fz1hbYc"
+
+suite "KernelCapability - receive path":
+  test "a relay node receives through relay":
+    check {KernelCapability.Relay}.receivePath() == ReceivePath.Relay
+
+  test "a node without relay receives through filter":
+    check {KernelCapability.Mix}.receivePath() == ReceivePath.Filter

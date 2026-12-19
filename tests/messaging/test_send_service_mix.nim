@@ -601,7 +601,7 @@ suite "SendService - anonymity level with a mounted mix":
         pubsubTopic: PubsubTopic, message: WakuMessage
     ): Future[WakuLightPushResult] {.async.} =
       return outcome
-    return RelaySendProcessor.new(true, publish, waku, waku.brokerCtx)
+    return RelaySendProcessor.new(publish, waku, waku.brokerCtx)
 
   asyncTest "a Required task waits for a short pool during its grace, then fails":
     ## A short pool is a reason mix cannot attempt the task. A `Required` task
@@ -1004,7 +1004,7 @@ suite "SendService - anonymity level with a mounted mix":
       return await stalled
     let relayTask = buildTask("cancelled-relay", ZeroDuration)
     let relayAttempt =
-      RelaySendProcessor.new(true, publish, waku, waku.brokerCtx).process(relayTask)
+      RelaySendProcessor.new(publish, waku, waku.brokerCtx).process(relayTask)
     check:
       relayTask.tryCount == 1
       not relayAttempt.finished() # the attempt waits in the publish
