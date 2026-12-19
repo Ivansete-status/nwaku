@@ -218,8 +218,13 @@ proc clearNodeState(waku: Waku) =
   GetDynamicBootstrapNodes.clearProvider(waku.brokerCtx)
 
 proc new*(
-    T: type Waku, conf: KernelConf, appCallbacks: AppCallbacks = nil
+    T: type Waku,
+    conf: KernelConf,
+    appCallbacks: AppCallbacks = nil,
+    statusAdjuster: ConnectionStatusAdjuster = nil,
 ): Future[Result[Waku, string]] {.async.} =
+  ## `statusAdjuster` lets the layer above tighten the connection status the
+  ## node reports.
   let rng = crypto.newRng()
   let brokerCtx = globalBrokerContext()
 
@@ -247,6 +252,7 @@ proc new*(
 
   let healthMonitor =
     NodeHealthMonitor.new(node, conf.nodeConf.transport.dnsNameServers)
+  healthMonitor.adjustConnectionStatus = statusAdjuster
 
   node.setupAppCallbacks(conf, appCallbacks, healthMonitor).isOkOr:
     error "Failed setting up app callbacks", error = error

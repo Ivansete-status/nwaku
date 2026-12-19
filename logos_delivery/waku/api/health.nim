@@ -32,12 +32,6 @@ proc getConnectionStatus*(
   except CatchableError as e:
     return err(e.msg)
 
-proc setConnectionStatusAdjuster*(self: Waku, adjuster: ConnectionStatusAdjuster) =
-  ## Lets an upper layer tighten the connection status; call before start.
-  if self.healthMonitor.isNil():
-    return
-  self.healthMonitor.adjustConnectionStatus = adjuster
-
 proc mixUnusable*(self: Waku): MixUnusable =
   ## Why mix cannot carry any message of this node now, or `None`.
   return self.node.mixUnusable()

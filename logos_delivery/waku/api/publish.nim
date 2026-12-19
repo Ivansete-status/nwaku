@@ -29,14 +29,6 @@ import
 # LightPushStatusCode `$`/`==` the send processors branch on (rpc).
 export common, rpc
 
-proc hasRelay*(self: Waku): bool =
-  ## True if relay (gossipsub publishing) is mounted.
-  return not self.node.wakuRelay.isNil()
-
-proc hasLightpush*(self: Waku): bool =
-  ## True if a lightpush client is mounted.
-  return not self.node.wakuLightpushClient.isNil()
-
 proc relayPushHandler*(self: Waku): PushMessageHandler =
   ## Builds the relay publish handler used by the send pipeline. Caller
   ## ensures relay is mounted. The handler validates and republishes; the
