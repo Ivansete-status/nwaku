@@ -290,6 +290,18 @@ suite "Health Monitor - health state calculation":
     )
     check state == ConnectionStatus.Disconnected
 
+  test "only a Required anonymity level adjusts the connection status":
+    check:
+      MessagingConf(anonymityLevel: AnonymityLevel.None)
+        .connectionStatusAdjuster()
+        .isNil()
+      MessagingConf(anonymityLevel: AnonymityLevel.Preferred)
+        .connectionStatusAdjuster()
+        .isNil()
+      not MessagingConf(anonymityLevel: AnonymityLevel.Required)
+        .connectionStatusAdjuster()
+        .isNil()
+
 suite "Health Monitor - events":
   asyncTest "Core (relay) health update":
     var nodeA: WakuNode

@@ -78,7 +78,12 @@ proc buildLogosDeliveryStack(
     appCallbacks: AppCallbacks,
 ): Future[Result[LogosDelivery, string]] {.async.} =
   ## Mounts each layer iff its config object is given.
-  let waku = (await Waku.new(kernelConf, appCallbacks)).valueOr:
+  let statusAdjuster =
+    if messagingConf.isSome():
+      messagingConf.get().connectionStatusAdjuster()
+    else:
+      nil
+  let waku = (await Waku.new(kernelConf, appCallbacks, statusAdjuster)).valueOr:
     return err("failed to create Waku: " & error)
 
   let messagingClient =

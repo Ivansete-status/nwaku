@@ -5,6 +5,7 @@ import results
 import chronos, testutils/unittests
 
 import logos_delivery
+import logos_delivery/waku/api/capabilities
 import ./testlib/wakunodeconf
 
 suite "LogosDelivery API - Create node":
@@ -27,6 +28,22 @@ suite "LogosDelivery API - Create node":
       not ld.isNil()
       ld.waku.conf.networkConf.clusterId == 3
       ld.waku.conf.protocolsConf.relay == true
+
+  asyncTest "a node reports the protocols it mounted as its capabilities":
+    let nodeConf = defaultTestWakuNodeConf()
+    let ld = (
+      await LogosDelivery.new(
+        nodeConf, MessagingConf.init(nodeConf).expect("messaging conf")
+      )
+    ).valueOr:
+      raiseAssert "LogosDelivery.new failed: " & error
+
+    let capabilities = ld.waku.capabilities()
+    check:
+      capabilities.relay
+      capabilities.lightpushClient
+      capabilities.filterClient
+      capabilities.storeClient
 
   asyncTest "Create node with full configuration":
     ## Given

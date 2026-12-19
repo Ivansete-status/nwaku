@@ -73,6 +73,13 @@ proc requireMixReady*(
     return status
   return ConnectionStatus.Disconnected
 
+func connectionStatusAdjuster*(conf: MessagingConf): ConnectionStatusAdjuster =
+  ## The rule the kernel applies to its connection status for this messaging
+  ## config, or nil. It is passed to `Waku.new`.
+  if conf.anonymityLevel == AnonymityLevel.Required:
+    return requireMixReady
+  return nil
+
 proc new*(T: type MessagingClient, conf: MessagingConf, waku: Waku): Result[T, string] =
   ## The messaging layer chains onto Waku: it drives the underlying Waku kernel
   ## for transport while exposing its own send/recv API.
@@ -91,8 +98,6 @@ proc new*(T: type MessagingClient, conf: MessagingConf, waku: Waku): Result[T, s
   let backfill = ?BackfillState.init(conf)
   let recvService = RecvService.new(waku, backfill)
 
-  if anonymityLevel == AnonymityLevel.Required:
-    waku.setConnectionStatusAdjuster(requireMixReady)
   # Log the values that the preset, the flags and the defaults give.
   info "Messaging API settings",
     reliability = reliability,
