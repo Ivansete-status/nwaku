@@ -585,12 +585,12 @@ suite "Node config - Messaging API flags":
       version = "", cmdLine = @["--reliability=false", "--anonymity-level=Required"]
     )
     check:
-      conf.messaging.reliabilityEnabled == Opt.some(false)
-      conf.messaging.anonymityLevel == Opt.some(AnonymityLevel.Required)
+      conf.reliabilityEnabled == Opt.some(false)
+      conf.anonymityLevel == Opt.some(AnonymityLevel.Required)
 
   test "the messaging flags are unset by default":
     let conf = LogosDeliveryNodeConf.load(version = "", cmdLine = @[])
-    check not conf.messaging.isSet()
+    check not conf.hasMessagingFlags()
 
 suite "Waku external config - mix hop addresses":
   const MixKey = "c288a425a6209c74ec07e2e8b6816e9b6995d1cd59b1ab482317c3dfb3ba200f"

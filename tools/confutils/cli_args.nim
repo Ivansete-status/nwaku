@@ -21,7 +21,6 @@ import
 
 import
   logos_delivery/api/conf/modes,
-  logos_delivery/api/conf/messaging_node_conf,
   logos_delivery/waku/net/nat_strategy,
   logos_delivery/waku/factory/[waku_conf, networks_config, preset_registry],
   logos_delivery/waku/common/[logging],
@@ -38,7 +37,7 @@ import ./envvar as confEnvvarDefs, ./envvar_net as confEnvvarNet
 
 export
   confTomlDefs, confTomlNet, confEnvvarDefs, confEnvvarNet, ProtectedShard,
-  DefaultMaxWakuMessageSizeStr, modes, messaging_node_conf
+  DefaultMaxWakuMessageSizeStr, modes
 
 logScope:
   topics = "waku cli args"
@@ -932,7 +931,7 @@ type LogosDeliveryNodeConf* = object
   ## The node has no mode: each protocol has its own flag, and the defaults add
   ## up to a Core node. An Edge node sets the protocol flags off.
   ##
-  ## `messaging` holds the Messaging API flags. They need `messagingApi`.
+  ## The Messaging API flags need `messagingApi`.
   messagingApi* {.
     desc:
       "Run the Messaging API (messaging client) above the kernel. Off runs the transport kernel only.",
@@ -940,9 +939,69 @@ type LogosDeliveryNodeConf* = object
     name: "messaging-api"
   .}: bool
 
-  messaging* {.flatten.}: MessagingNodeConf
+  ## Messaging API. These need `messagingApi`, and are Opt-typed so that a set
+  ## flag overrides the default.
+  reliabilityEnabled* {.
+    desc: "Confirm each send against a Store node: true|false. Default is false.",
+    defaultValue: Opt.none(bool),
+    name: "reliability"
+  .}: Opt[bool]
+
+  anonymityLevel* {.
+    desc:
+      "Sender anonymity level: None, Preferred or Required. A level above None mounts mix. Default is Preferred on a preset that runs mix (logos.dev, logos.test), else None. None with --mix=false.",
+    defaultValue: Opt.none(AnonymityLevel),
+    name: "anonymity-level"
+  .}: Opt[AnonymityLevel]
+
+  rateLimitEnabled* {.
+    desc: "Enforce the per-epoch send rate limit: true|false. Default is false.",
+    defaultValue: Opt.none(bool),
+    name: "rate-limit-enabled"
+  .}: Opt[bool]
+
+  rateLimitEpochPeriodSec* {.
+    desc: "Send rate-limit epoch length, in seconds. Default is 600.",
+    defaultValue: Opt.none(uint64),
+    name: "rate-limit-epoch-sec"
+  .}: Opt[uint64]
+
+  rateLimitMessagesPerEpoch* {.
+    desc: "Messages admitted per send rate-limit epoch. Default is 1.",
+    defaultValue: Opt.none(uint64),
+    name: "rate-limit-messages-per-epoch"
+  .}: Opt[uint64]
+
+  rateLimitApproachedThresholdPercent* {.
+    desc:
+      "Share of the epoch budget, in percent, at which the send quota counts as approached. Default is 80.",
+    defaultValue: Opt.none(uint64),
+    name: "rate-limit-approached-threshold-percent"
+  .}: Opt[uint64]
+
+  backfillEnabled* {.
+    desc:
+      "Store catch-up of missed messages after a start: true|false. A start with false deletes the saved catch-up state. Default is true.",
+    defaultValue: Opt.none(bool),
+    name: "backfill-enabled"
+  .}: Opt[bool]
+
+  backfillRequestTimeoutSeconds* {.
+    desc: "Timeout of one Store catch-up query, in seconds (1 .. 300). Default is 10.",
+    defaultValue: Opt.none(int64),
+    name: "backfill-request-timeout-seconds"
+  .}: Opt[int64]
 
   kernel* {.flatten.}: NodeCliConf
+
+func hasMessagingFlags*(self: LogosDeliveryNodeConf): bool =
+  ## True when a Messaging API flag is set.
+  return
+    self.reliabilityEnabled.isSome() or self.anonymityLevel.isSome() or
+    self.rateLimitEnabled.isSome() or self.rateLimitEpochPeriodSec.isSome() or
+    self.rateLimitMessagesPerEpoch.isSome() or
+    self.rateLimitApproachedThresholdPercent.isSome() or self.backfillEnabled.isSome() or
+    self.backfillRequestTimeoutSeconds.isSome()
 
 proc load*(T: type LogosDeliveryNodeConf, version = ""): ConfResult[T] =
   try:
