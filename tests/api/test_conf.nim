@@ -66,15 +66,9 @@ suite "Node config mapping - mode expansion":
     check kc.discv5Discovery == Opt.some(false)
 
 suite "Node config mapping - mode decides mix":
-  test "Core mode sets mix as CoreModeMix says, unset today":
-    let kc = apiConf(LogosDeliveryMode.Core)
-    check:
-      kc.mix == CoreModeMix
-      CoreModeMix.isNone()
-
-  test "Edge mode leaves mix to the anonymity level":
-    let kc = apiConf(LogosDeliveryMode.Edge)
-    check kc.mix.isNone()
+  test "no mode sets mix":
+    for mode in [LogosDeliveryMode.Core, LogosDeliveryMode.Edge]:
+      check apiConf(mode).mix.isNone()
 
   test "an explicit mix=false survives Core mode":
     var kc = defaultKernelConf().valueOr:
