@@ -7,7 +7,7 @@
 import std/[sequtils, strutils], results, chronicles, stint
 import
   logos_delivery/waku/common/utils/parse_size_units,
-  logos_delivery/waku/factory/[waku_conf, waku_conf_parts],
+  logos_delivery/waku/factory/waku_conf_parts,
   tools/confutils/cli_args,
   ../kernel_conf,
   ../messaging_conf,

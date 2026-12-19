@@ -44,7 +44,6 @@ export messaging_client_events
 
 import logos_delivery/api/logos_delivery_api
 export logos_delivery_api
-import logos_delivery/waku/factory/waku_conf
 import logos_delivery/waku/factory/app_callbacks
 import tools/confutils/cli_args
 export cli_args

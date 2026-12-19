@@ -6,7 +6,6 @@ import std/net, results, libp2p/crypto/crypto
 import
   logos_delivery/waku/persistency/persistency,
   logos_delivery/waku/common/rate_limit/setting
-from logos_delivery/waku/factory/waku_conf import WebSocketSecureConf
 from logos_delivery/waku/factory/waku_conf_parts import nodeKey
 from logos_delivery/waku/node/waku_metrics import MetricsServerConf
 from rest/rest_server_conf import RestServerConf
@@ -17,9 +16,8 @@ import
   ]
 
 export
-  net, crypto, WebSocketSecureConf, MetricsServerConf, RestServerConf, transport_conf,
-  peer_manager_conf, subscriptions_conf, archive_conf, discovery_node_conf, rln_conf,
-  log_conf
+  net, crypto, MetricsServerConf, RestServerConf, transport_conf, peer_manager_conf,
+  subscriptions_conf, archive_conf, discovery_node_conf, rln_conf, log_conf
 
 type NodeConf* = object
   nodeKey*: Opt[PrivateKey] ## Unset: a new identity.

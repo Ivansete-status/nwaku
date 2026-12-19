@@ -5,7 +5,7 @@
 
 import results, chronicles
 import
-  logos_delivery/waku/factory/[networks_config, waku_conf, preset_registry],
+  logos_delivery/waku/factory/[networks_config, validator_signed, preset_registry],
   logos_delivery/waku/common/utils/parse_size_units,
   logos_delivery/waku/waku_core/message/default_values,
   logos_delivery/waku/waku_mix/protocol,
@@ -40,7 +40,7 @@ proc entryStaticNodes*(entryNodes: seq[string]): seq[string] =
   return processed[2]
 
 proc presetMixNodes(self: NetworkPresetConf): seq[MixNodePubInfo] =
-  ## A node that rotates its mix key ignores these: see `mixConf`.
+  ## A node that rotates its mix key ignores these: see `KernelConf.mixNodes`.
   var mixNodes: seq[MixNodePubInfo]
   for entry in self.mixnodes:
     let mixNode = parseMixNode(entry).valueOr:

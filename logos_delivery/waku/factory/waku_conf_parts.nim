@@ -16,7 +16,9 @@ import
   nimcrypto/utils as ncrutils,
   mix_rln_spam_protection/[constants, module_api]
 import
-  ./waku_conf,
+  ../rln/rln_evm/rln_evm,
+  rest/rest_server_conf,
+  logos_delivery/conf/node/websocket_conf,
   ./networks_config,
   ../waku_core/topics/sharding,
   ../waku_core/message/default_values
