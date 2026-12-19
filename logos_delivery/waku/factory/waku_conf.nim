@@ -22,8 +22,12 @@ import
   ../node/waku_metrics,
   ../waku_enr/capabilities,
   ../waku_mix
+import
+  logos_delivery/conf/node/websocket_conf, logos_delivery/conf/protocols/store_sync_conf
 
-export RlnConf, RlnCreds, RlnCommonConf, RestServerConf, Discv5Conf, MetricsServerConf
+export websocket_conf, store_sync_conf
+export
+  RlnEvmConf, RlnCreds, RlnCommonConf, RestServerConf, Discv5Conf, MetricsServerConf
 # Export only the NatStrategy type and its parse and render procs.
 # The mapper machinery stays in net/nat_config.
 export nat_strategy
@@ -43,14 +47,6 @@ func isServiceNode*(flags: CapabilitiesBitfield): bool =
 
 logScope:
   topics = "waku conf"
-
-type WebSocketSecureConf* {.requiresInit.} = object
-  keyPath*: string
-  certPath*: string
-
-type WebSocketConf* = object
-  port*: Port
-  secureConf*: Opt[WebSocketSecureConf]
 
 type QuicConf* = object
   port*: Port
@@ -79,12 +75,8 @@ type ExternalDiscoveryConf* {.requiresInit.} = object
     ## preset's entry nodes plus any --kad-bootstrap-node. Handed to the host
     ## through GetDiscoveryRequirements; the node itself never dials them.
 
-type StoreSyncConf* {.requiresInit.} = object
-  rangeSec*: uint32
-  intervalSec*: uint32
-  relayJitterSec*: uint32
-
-type MixConf* = ref object
+type MixMountConf* = ref object
+  ## The values the kernel mounts mix with, derived from `KernelConf.mixMountConf`.
   mixKey*: Curve25519Key
   mixnodes*: seq[MixNodePubInfo]
   allowAllAddresses*: bool

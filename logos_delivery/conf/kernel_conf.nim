@@ -8,6 +8,7 @@ import
   results,
   chronicles,
   chronos,
+  libp2p/multiaddress,
   stint,
   libp2p/protocols/kademlia/types,
   libp2p/protocols/service_discovery/types as sd_types,
@@ -16,7 +17,8 @@ import
   logos_delivery/waku/factory/[waku_conf, waku_conf_parts, networks_config],
   logos_delivery/waku/discovery/waku_kademlia,
   logos_delivery/waku/waku_core/topics/[sharding, shard_ids],
-  logos_delivery/waku/waku_enr/capabilities,
+  logos_delivery/waku/waku_enr,
+  logos_delivery/waku/net/net_config,
   tools/confutils/entry_nodes
 import ./network/network_conf, ./protocols/protocols_conf, ./node/node_conf
 
@@ -153,6 +155,72 @@ func wakuFlags*(self: KernelConf): CapabilitiesBitfield =
     mix = p.mix.enabled and p.relay,
   )
 
+func discv5UdpPort*(self: KernelConf): Opt[Port] =
+  ## The discv5 port the node announces; unset without discv5.
+  if not self.networkConf.discovery.discv5:
+    return Opt.none(Port)
+  return Opt.some(self.nodeConf.discovery.discv5UdpPort)
+
+proc tryBuildEnrRecord(
+    conf: KernelConf,
+    netConfig: NetConfig,
+    multiaddrs: seq[MultiAddress],
+    seqNum: uint64,
+): Result[enr.Record, string] =
+  let nodeKey = conf.nodeConf.nodeKey.valueOr:
+    return err("could not build the ENR: the node key is not set")
+  let shards = conf.subscribeShards().valueOr:
+    return err("could not build the ENR: " & error)
+  var enrBuilder = EnrBuilder.init(nodeKey, seqNum)
+
+  enrBuilder.withIpAddressAndPorts(
+    netConfig.enrIp, netConfig.enrPort, netConfig.discv5UdpPort
+  )
+
+  if netConfig.wakuFlags.isSome():
+    enrBuilder.withWakuCapabilities(netConfig.wakuFlags.get())
+
+  if multiaddrs.len > 0:
+    enrBuilder.withMultiaddrs(multiaddrs)
+
+  enrBuilder.withWakuRelaySharding(
+    RelayShards(clusterId: conf.networkConf.clusterId, shardIds: shards)
+  ).isOkOr:
+    return err("could not initialize ENR with shards")
+
+  let record = enrBuilder.build().valueOr:
+    return err($error)
+
+  return ok(record)
+
+proc enrRecord*(
+    conf: KernelConf, netConfig: NetConfig, seqNum: uint64 = 1
+): Result[enr.Record, string] =
+  ## The node's signed ENR for its config and addresses.
+  ## A record the node already published carries a higher `seqNum`, and a
+  ## lower one is ignored by every peer that cached it.
+  for retained in countdown(netConfig.enrMultiaddrs.len, 0):
+    let multiaddrs = netConfig.enrMultiaddrs[0 ..< retained]
+    let record = tryBuildEnrRecord(conf, netConfig, multiaddrs, seqNum).valueOr:
+      if retained > 0:
+        debug "Failed to create enr record, retrying with fewer multiaddrs",
+          error = error,
+          totalMultiaddrs = netConfig.enrMultiaddrs.len,
+          retainedMultiaddrs = retained - 1,
+          removedMultiaddr = multiaddrs[^1]
+        continue
+
+      error "failed to create enr record", error = error
+      return err($error)
+
+    if retained < netConfig.enrMultiaddrs.len:
+      debug "Created enr record after trimming multiaddrs",
+        totalMultiaddrs = netConfig.enrMultiaddrs.len, retainedMultiaddrs = retained
+
+    return ok(record)
+
+  return err("failed to create enr record")
+
 proc kademliaConf*(self: KernelConf): Result[Opt[KademliaDiscoveryConf], string] =
   if not self.networkConf.discovery.kademlia or self.nodeConf.discovery.kademliaInPlugin:
     return ok(Opt.none(KademliaDiscoveryConf))
@@ -221,14 +289,14 @@ func rlnEnabled*(self: KernelConf): Opt[bool] =
     return Opt.some(true)
   return rln.enabled
 
-func rlnEvmConf*(self: KernelConf): Result[Opt[waku_conf.RlnConf], string] =
+func rlnEvmConf*(self: KernelConf): Result[Opt[waku_conf.RlnEvmConf], string] =
   ## Without a contract address and credentials the on-chain backend is not
   ## chosen: RLN is left to a plugin the host registers over FFI.
   let (net, node) = (self.networkConf.rln, self.nodeConf.rln)
   if not self.rlnEnabled().get(false):
-    return ok(Opt.none(waku_conf.RlnConf))
+    return ok(Opt.none(waku_conf.RlnEvmConf))
   if net.ethContractAddress == "" and node.credPath == "":
-    return ok(Opt.none(waku_conf.RlnConf))
+    return ok(Opt.none(waku_conf.RlnEvmConf))
   let creds = ?rlnCreds(node.credPath, node.credPassword)
   if net.chainId == 0.u256:
     return err("RLN Relay Chain Id is not specified")
@@ -238,7 +306,7 @@ func rlnEvmConf*(self: KernelConf): Result[Opt[waku_conf.RlnConf], string] =
     return err("rlnRelay.ethContractAddress is not specified")
   return ok(
     Opt.some(
-      waku_conf.RlnConf(
+      waku_conf.RlnEvmConf(
         chainId: net.chainId,
         credIndex: node.credIndex,
         creds: creds,
@@ -263,18 +331,18 @@ proc mixRlnConf*(self: KernelConf): Result[Opt[ModuleRlnConfig], string] =
     return err("Mix-RLN requires Mix to be enabled")
   return ok(Opt.some(rlnConfig))
 
-proc mixConf*(self: KernelConf): Result[Opt[waku_conf.MixConf], string] =
+proc mixMountConf*(self: KernelConf): Result[Opt[waku_conf.MixMountConf], string] =
   ## Generates a new mix key on each call when none is configured.
   let (mix, net) = (self.protocolsConf.mix, self.networkConf.mix)
   let rlnConfig = self.mixRlnConf().valueOr:
     return err("could not derive the mix config: " & error)
   if not mix.enabled:
-    return ok(Opt.none(waku_conf.MixConf))
+    return ok(Opt.none(waku_conf.MixMountConf))
   let key = mixKey(mix.mixKey, net.keyRotation).valueOr:
     return err("could not derive the mix key: " & error)
   return ok(
     Opt.some(
-      waku_conf.MixConf(
+      waku_conf.MixMountConf(
         mixKey: key,
         # A rotating node takes mix keys from discovery only.
         mixnodes:
@@ -346,7 +414,7 @@ proc validate*(self: KernelConf): Result[void, string] =
 
 proc logConf*(self: KernelConf) =
   let subscribeShards = self.subscribeShards().get(@[])
-  let rlnEvmConf = self.rlnEvmConf().get(Opt.none(waku_conf.RlnConf))
+  let rlnEvmConf = self.rlnEvmConf().get(Opt.none(waku_conf.RlnEvmConf))
   info "Sharding configuration: ",
     shardingConf = $self.networkConf.sharding,
     subscribeShards = $ShardIds.init(subscribeShards)

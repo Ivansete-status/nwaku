@@ -373,7 +373,7 @@ proc mountOnchain*(
   return ok(rln)
 
 proc rlnEvmDescriptor*(
-    conf: Opt[RlnConf],
+    conf: Opt[RlnEvmConf],
     onFatalErrorAction: OnFatalErrorHandler,
     brokerCtx: BrokerContext,
 ): RlnPluginDescriptor =

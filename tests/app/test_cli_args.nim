@@ -599,7 +599,7 @@ suite "Waku external config - mix hop addresses":
     let conf = NodeCliConf.load(version = "", cmdLine = cmdLine)
     let wakuConf = conf.resolveAll().valueOr:
       raiseAssert error
-    return wakuConf.mixConf().get().get().allowAllAddresses
+    return wakuConf.mixMountConf().get().get().allowAllAddresses
 
   test "the bare switch allows all addresses, and a node without it does not":
     check:
@@ -616,7 +616,7 @@ suite "Waku external config - mix key rotation":
     let conf = NodeCliConf.load(version = "", cmdLine = cmdLine)
     let wakuConf = conf.resolveAll().valueOr:
       raiseAssert error
-    return wakuConf.mixConf().get().get().keyRotation
+    return wakuConf.mixMountConf().get().get().keyRotation
 
   test "the switch rotates the mix key, also with a configured key, and a node without it does not":
     check:
