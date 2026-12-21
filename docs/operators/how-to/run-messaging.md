@@ -13,7 +13,7 @@ By default the node runs as a Core node. To run an Edge node, add `--relay=false
 | Flag | What it sets | Default |
 |---|---|---|
 | `--reliability` | Confirm each send with a Store node | off |
-| `--anonymity-level` | Mix anonymity level: `None`, `Preferred` or `Required`. A level above `None` mounts mix. | `None` |
+| `--anonymity-level` | Mix anonymity level: `None`, `Preferred` or `Required`. A level above `None` needs mix: set `--mix=true`, or a preset that runs mix (`logos.dev`, `logos.test`). Without mix the node does not start. | `None` |
 
 By default, a mix path uses a mix node only at a public address. On a local simulation or a private network, set `--mix-allow-all-addresses` on each node.
 

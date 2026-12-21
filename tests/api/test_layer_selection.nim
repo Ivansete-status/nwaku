@@ -78,6 +78,7 @@ suite "LogosDelivery - layer selection":
 
   asyncTest "messaging: the Preferred anonymity level reaches the send service":
     var conf = nodeConf(messagingApi = true)
+    conf.kernel.mix = Opt.some(true)
     conf.anonymityLevel = Opt.some(AnonymityLevel.Preferred)
     var node: LogosDelivery
     lockNewGlobalBrokerContext:
@@ -96,6 +97,7 @@ suite "LogosDelivery - layer selection":
 
   asyncTest "messaging: the Required anonymity level reaches the send service":
     var conf = nodeConf(messagingApi = true)
+    conf.kernel.mix = Opt.some(true)
     conf.anonymityLevel = Opt.some(AnonymityLevel.Required)
     var node: LogosDelivery
     lockNewGlobalBrokerContext:
@@ -109,6 +111,16 @@ suite "LogosDelivery - layer selection":
       chain of MixSendProcessor and chain.fallbackProcessor.isNil()
     (await node.stop()).isOkOr:
       raiseAssert "stop failed: " & error
+
+  asyncTest "messaging: an anonymity level on a node without mix is an error":
+    for level in [AnonymityLevel.Preferred, AnonymityLevel.Required]:
+      var conf = nodeConf(messagingApi = true)
+      conf.anonymityLevel = Opt.some(level)
+      lockNewGlobalBrokerContext:
+        let node = await LogosDelivery.new(conf)
+        check:
+          node.isErr()
+          "does not mount mix" in node.error
 
   asyncTest "messaging + rest: messaging REST endpoints are installed and working":
     ## messaging-api=true, rest=true -> `start` mounts the messaging
