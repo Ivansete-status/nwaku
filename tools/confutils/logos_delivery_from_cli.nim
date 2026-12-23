@@ -7,7 +7,7 @@ import
   logos_delivery/api/conf/logos_delivery_conf,
   logos_delivery/logos_delivery,
   logos_delivery/waku/factory/app_callbacks,
-  ./cli_args
+  ./node_app_conf
 
 export logos_delivery
 
