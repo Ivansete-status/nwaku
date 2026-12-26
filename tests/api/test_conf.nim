@@ -5,14 +5,15 @@ import libp2p/multiaddress
 import brokers/broker_context
 import logos_delivery
 import logos_delivery/api/conf/logos_delivery_conf_json
+import logos_delivery/api/conf/node_lib_conf
 import logos_delivery/waku/factory/networks_config
 import logos_delivery/waku/rln/rln_evm/rln_evm
 import logos_delivery/waku/waku_mix
 import logos_delivery/waku/common/rate_limit/setting
 import tools/confutils/node_app_conf
+import logos_delivery/api/conf/kernel_conf_from_options
 import logos_delivery/waku/common/logging
 import ../testlib/wakunodeconf
-import logos_delivery/api/conf/kernel_conf_from_flat
 import ../testlib/resolved_conf
 
 const TestMixRlnRegistryId = "logos:local:mix"
@@ -22,14 +23,15 @@ const TestMixKey = repeat("11", 32)
 const TestMixNode =
   "/ip4/203.0.113.9/tcp/30303/p2p/16Uiu2HAmTUbnxLGT9JvV6mu9oPyDjqHK4Phs1VDJNUgESgNSkuby:c288a425a6209c74ec07e2e8b6816e9b6995d1cd59b1ab482317c3dfb3ba200f"
 
-proc apiBase(preset = ""): FlatKernelConf =
+proc apiBase(preset = "", mode = LogosDeliveryMode.Core): NodeLibConf =
   ## The base of a node configured through the library, on `preset`.
-  var cli = defaultApiFlatKernelConf().valueOr:
+  var cli = defaultNodeLibConf().valueOr:
     raiseAssert error
   cli.preset = preset
+  cli.mode = Opt.some(mode)
   return cli
 
-proc apiConf(mode: LogosDeliveryMode, base = apiBase()): FlatKernelConf =
+proc apiConf(mode: LogosDeliveryMode, base = apiBase()): NodeLibConf =
   ## `base` with `mode` expanded, as the library entry does.
   var cli = base
   applyMode(cli, mode)
@@ -71,7 +73,7 @@ suite "Node config mapping - no mode decides mix":
       check apiConf(mode).mix.isNone()
 
   test "an Edge node with the Messaging API mounts no mix by default":
-    let conf = LogosDeliveryConf.init(apiBase(), LogosDeliveryMode.Edge).valueOr:
+    let conf = LogosDeliveryConf.init(apiBase(mode = LogosDeliveryMode.Edge)).valueOr:
       raiseAssert error
     check:
       conf.messagingConf.get().anonymityLevel == AnonymityLevel.None
@@ -81,7 +83,7 @@ suite "Node config mapping - mix override":
   test "mix=false turns a Core node's mix off":
     var cli = apiBase()
     cli.mix = Opt.some(false)
-    let conf = LogosDeliveryConf.init(cli, LogosDeliveryMode.Core).valueOr:
+    let conf = LogosDeliveryConf.init(cli).valueOr:
       raiseAssert error
     check:
       not conf.kernelConf.protocolsConf.mix.enabled
@@ -101,13 +103,11 @@ suite "parseLogosDeliveryConf - transport policy":
       kc.websocketSupport == false
       kc.quicSupport == true
 
-  test "nat and storage defaults are the CLI defaults":
+  test "nat and storage defaults":
     let kc = apiConf(LogosDeliveryMode.Core)
-    let cli = defaultKernelConf().valueOr:
-      raiseAssert error
     check:
-      kc.nat == cli.nat
-      kc.localStoragePath == cli.localStoragePath
+      kc.nat == "any"
+      kc.localStoragePath == "./data"
 
   test "explicit transport overrides win":
     let lc = parseLogosDeliveryConf(
@@ -125,21 +125,24 @@ suite "parseLogosDeliveryConf - transport policy":
 suite "Node config mapping - preset resolution":
   test "a preset leaves the messaging defaults alone":
     for preset in ["", "logos.dev"]:
-      let conf = LogosDeliveryConf.init(apiBase(preset), LogosDeliveryMode.Edge).valueOr:
+      let conf = LogosDeliveryConf.init(apiBase(preset, LogosDeliveryMode.Edge)).valueOr:
         raiseAssert error
       check conf.messagingConf == Opt.some(MessagingConf())
 
   test "an override of a kernel field wins over the preset":
     var cli = apiBase("logos.dev")
     cli.numShardsInNetwork = 1
-    var wakuConf = apiConf(LogosDeliveryMode.Core, cli).resolveAll().valueOr:
+    var wakuConf = KernelConf
+      .init(apiConf(LogosDeliveryMode.Core, cli))
+      .get()
+      .resolveAll().valueOr:
         raiseAssert error
     check:
       wakuConf.networkConf.sharding.kind == AutoSharding
       wakuConf.networkConf.sharding.numShards == 1
 
-proc warningsOf(cli: FlatKernelConf): seq[string] =
-  let defaults = defaultKernelConf(ModeProtocolFlags()).get()
+proc warningsOf(cli: NodeLibConf): seq[string] =
+  let defaults = defaultKernelOnlyLibConf().get()
   let kernelConf = KernelConf.init(cli).valueOr:
     raiseAssert error
   return ignoredFlagWarnings(cli, defaults, kernelConf)
@@ -564,7 +567,7 @@ suite "parseLogosDeliveryConf - JSON parsing":
       kc.nodeConf.archive.messageRetentionPolicy == "time:3600"
       kc.nodeConf.archive.maxNumDbConnections == 7
 
-  test "messaging-api=false gives a kernel-only config with the flags' defaults":
+  test "messaging-api=false gives a kernel-only config with static ports":
     for key in ["messaging-api", "messagingApi"]:
       let lc = parseLogosDeliveryConf(
         "{\"" & key & "\": false, \"relay\": false, \"maxMessageSize\": \"150KiB\"}"
@@ -575,7 +578,7 @@ suite "parseLogosDeliveryConf - JSON parsing":
         lc.messagingConf.isNone() # kernel-only: no upper layers
         not kc.protocolsConf.relay
         kc.networkConf.maxMessageSizeBytes == 150'u64 * 1024
-        kc.nodeConf.transport.tcpPort == defaultKernelConf().get().tcpPort
+        kc.nodeConf.transport.tcpPort == Port(60000)
 
   test "a kernel-only config takes a preset":
     let lc = parseLogosDeliveryConf("""{"messaging-api": false, "preset": "twn"}""").valueOr:
@@ -609,11 +612,8 @@ suite "LogosDelivery.new - construction (the app-dev entry)":
     apiNode.clusterId = Opt.some(3'u16)
     apiNode.numShardsInNetwork = 1
     apiNode.listenAddress = parseIpAddress("0.0.0.0")
-    var messaging = MessagingConf()
-    messaging.reliability = true
-    let conf = LogosDeliveryConf
-      .init(apiNode, LogosDeliveryMode.Core, Opt.some(messaging))
-      .expect("the config")
+    apiNode.reliabilityEnabled = Opt.some(true)
+    let conf = LogosDeliveryConf.init(apiNode).expect("the config")
     var node: LogosDelivery
     lockNewGlobalBrokerContext:
       node = (await LogosDelivery.new(conf)).valueOr:
@@ -626,8 +626,7 @@ suite "LogosDelivery.new - construction (the app-dev entry)":
   asyncTest "builds from a network preset":
     var apiNode = apiBase("logostest")
     apiNode.listenAddress = parseIpAddress("0.0.0.0")
-    let conf =
-      LogosDeliveryConf.init(apiNode, LogosDeliveryMode.Core).expect("the config")
+    let conf = LogosDeliveryConf.init(apiNode).expect("the config")
     var node: LogosDelivery
     lockNewGlobalBrokerContext:
       node = (await LogosDelivery.new(conf)).valueOr:
@@ -652,7 +651,7 @@ suite "parseLogosDeliveryConf - store override":
     check lc.kernelConf.protocolsConf.store.configuredStoreNodesOnly
 
 proc messagingNode(
-    cli: FlatKernelConf, level = Opt.none(AnonymityLevel)
+    cli: NodeCliConf, level = Opt.none(AnonymityLevel)
 ): ConfResult[LogosDeliveryConf] =
   ## A Messaging API node from `cli` as-is, with the anonymity level `level`
   ## when it is set.
@@ -667,7 +666,7 @@ proc kernelWithAnonymity(level: Opt[AnonymityLevel]): KernelConf =
     raiseAssert error
   return conf.kernelConf
 
-proc requiredAnonymity(cli: FlatKernelConf): ConfResult[LogosDeliveryConf] =
+proc requiredAnonymity(cli: NodeCliConf): ConfResult[LogosDeliveryConf] =
   ## A `Required` node that mounts the mix it needs.
   var withMix = cli
   withMix.mix = Opt.some(true)
@@ -903,16 +902,12 @@ suite "NodeAppConf - CLI frontend translation (resolveCliConf)":
 
 suite "Node config mapping - a network preset that runs mix":
   proc layered(
-      cli: FlatKernelConf,
-      mode = LogosDeliveryMode.Edge,
-      level = Opt.none(AnonymityLevel),
+      cli: NodeLibConf, mode = LogosDeliveryMode.Edge, level = Opt.none(AnonymityLevel)
   ): LogosDeliveryConf =
-    var messaging = Opt.none(MessagingConf)
-    if level.isSome():
-      var withLevel = MessagingConf()
-      withLevel.anonymityLevel = level.get()
-      messaging = Opt.some(withLevel)
-    LogosDeliveryConf.init(cli, mode, messaging).valueOr:
+    var conf = cli
+    conf.mode = Opt.some(mode)
+    conf.anonymityLevel = level
+    LogosDeliveryConf.init(conf).valueOr:
       raiseAssert error
 
   proc layered(preset: string, mode = LogosDeliveryMode.Edge): LogosDeliveryConf =
