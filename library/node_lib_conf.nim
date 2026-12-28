@@ -3,7 +3,7 @@
 ## the command line.
 
 import
-  std/[net, sequtils, strutils],
+  std/[macros, net, sequtils, strutils],
   results,
   chronicles,
   chronos,
@@ -941,198 +941,55 @@ func ignoredFlagWarnings*(n, defaults: NodeLibConf, k: KernelConf): seq[string] 
       k.rlnEnabled().get(false) and
       (net.rln.ethContractAddress != "" or k.nodeConf.rln.credPath != "")
 
-  # (option, parent option, parent enabled, option set)
-  let dependentFlags = [
-    (
-      "store-message-retention-policy",
-      "store",
-      store,
-      n.storeMessageRetentionPolicy != defaults.storeMessageRetentionPolicy,
-    ),
-    (
-      "store-message-db-url",
-      "store",
-      store,
-      n.storeMessageDbUrl != defaults.storeMessageDbUrl,
-    ),
-    (
-      "store-message-db-vacuum",
-      "store",
-      store,
-      n.storeMessageDbVacuum != defaults.storeMessageDbVacuum,
-    ),
-    (
-      "store-max-num-db-connections",
-      "store",
-      store,
-      n.storeMaxNumDbConnections != defaults.storeMaxNumDbConnections,
-    ),
-    ("store-sync", "store", store, n.storeSync != defaults.storeSync),
-    (
-      "store-sync-interval",
-      "store-sync",
-      storeSync,
-      n.storeSyncInterval != defaults.storeSyncInterval,
-    ),
-    (
-      "store-sync-range",
-      "store-sync",
-      storeSync,
-      n.storeSyncRange != defaults.storeSyncRange,
-    ),
-    (
-      "store-sync-relay-jitter",
-      "store-sync",
-      storeSync,
-      n.storeSyncRelayJitter != defaults.storeSyncRelayJitter,
-    ),
-    ("rest-address", "rest", rest, n.restAddress != defaults.restAddress),
-    ("rest-port", "rest", rest, n.restPort != defaults.restPort),
-    (
-      "rest-relay-cache-capacity",
-      "rest",
-      rest,
-      n.restRelayCacheCapacity != defaults.restRelayCacheCapacity,
-    ),
-    (
-      "rest-messaging-cache-capacity",
-      "rest",
-      rest,
-      n.restMessagingCacheCapacity != defaults.restMessagingCacheCapacity,
-    ),
-    ("rest-admin", "rest", rest, n.restAdmin != defaults.restAdmin),
-    ("rest-allow-origin", "rest", rest, n.restAllowOrigin != defaults.restAllowOrigin),
-    (
-      "metrics-server-address",
-      "metrics-server",
-      metrics,
-      n.metricsServerAddress != defaults.metricsServerAddress,
-    ),
-    (
-      "metrics-server-port",
-      "metrics-server",
-      metrics,
-      n.metricsServerPort != defaults.metricsServerPort,
-    ),
-    # Port 0 is the library's ephemeral default, not a port the user chose.
-    (
-      "discv5-udp-port",
-      "discv5-discovery",
-      discv5,
-      n.discv5UdpPort != defaults.discv5UdpPort and n.discv5UdpPort != Port(0),
-    ),
-    (
-      "discv5-enr-auto-update",
-      "discv5-discovery",
-      discv5,
-      n.discv5EnrAutoUpdate != defaults.discv5EnrAutoUpdate,
-    ),
-    (
-      "websocket-port",
-      "websocket-support",
-      webSocket,
-      n.websocketPort != defaults.websocketPort and n.websocketPort != Port(0),
-    ),
-    (
-      "websocket-secure-support",
-      "websocket-support",
-      webSocket,
-      n.websocketSecureSupport != defaults.websocketSecureSupport,
-    ),
-    (
-      "websocket-secure-key-path",
-      "websocket-secure-support",
-      webSocketSecure,
-      n.websocketSecureKeyPath != defaults.websocketSecureKeyPath,
-    ),
-    (
-      "websocket-secure-cert-path",
-      "websocket-secure-support",
-      webSocketSecure,
-      n.websocketSecureCertPath != defaults.websocketSecureCertPath,
-    ),
-    ("quic-port", "quic-support", quic, n.quicPort != defaults.quicPort),
-    ("mixkey", "mix", mix, n.mixkey != defaults.mixkey),
-    ("mixnode", "mix", mix, n.mixnodes.len > 0),
-    (
-      "mix-allow-all-addresses",
-      "mix",
-      mix,
-      n.mixAllowAllAddresses != defaults.mixAllowAllAddresses,
-    ),
-    ("mix-key-rotation", "mix", mix, n.mixKeyRotation != defaults.mixKeyRotation),
-    (
-      "kad-bootstrap-node",
-      kadParent,
-      kad,
-      n.kadBootstrapNodes != defaults.kadBootstrapNodes,
-    ),
-    (
-      "kad-random-lookup-interval",
-      kadParent,
-      kad,
-      n.kadRandomLookupIntervalSec != defaults.kadRandomLookupIntervalSec,
-    ),
-    (
-      "kad-service-lookup-interval",
-      kadParent,
-      kad,
-      n.kadServiceLookupIntervalSec != defaults.kadServiceLookupIntervalSec,
-    ),
-    (
-      "rln-relay-cred-path",
-      "rln-relay",
-      rln,
-      n.rlnRelayCredPath != defaults.rlnRelayCredPath,
-    ),
-    (
-      "rln-relay-cred-password",
-      "rln-relay",
-      rln,
-      n.rlnRelayCredPassword != defaults.rlnRelayCredPassword,
-    ),
-    (
-      "rln-relay-eth-client-address",
-      "rln-relay",
-      rln,
-      n.ethClientUrls.mapIt(string(it)) != defaults.ethClientUrls.mapIt(string(it)),
-    ),
-    (
-      "rln-relay-eth-contract-address",
-      "rln-relay",
-      rln,
-      n.rlnRelayEthContractAddress != defaults.rlnRelayEthContractAddress,
-    ),
-    (
-      "rln-relay-chain-id",
-      "rln-relay",
-      rln,
-      n.rlnRelayChainId != defaults.rlnRelayChainId,
-    ),
-    (
-      "rln-relay-user-message-limit",
-      "rln-relay",
-      rln,
-      n.rlnRelayUserMessageLimit != defaults.rlnRelayUserMessageLimit,
-    ),
-    (
-      "rln-relay-epoch-sec",
-      "rln-relay",
-      rln,
-      n.rlnEpochSizeSec != defaults.rlnEpochSizeSec,
-    ),
-    (
-      "rln-relay-membership-index",
-      "rln-relay",
-      rln,
-      n.rlnRelayCredIndex != defaults.rlnRelayCredIndex,
-    ),
-  ]
-
   var warnings: seq[string]
-  for (flag, parent, parentEnabled, isSet) in dependentFlags:
-    if isSet and not parentEnabled:
-      warnings.add(flag & " is ignored: " & parent & " is not enabled")
+  template ignoredUnless(enabled: bool, parent: string, field: untyped) =
+    if n.field != defaults.field and not (enabled):
+      warnings.add(
+        n.field.getCustomPragmaVal(config_option_meta.name) & " is ignored: " & parent &
+          " is not enabled"
+      )
+
+  ignoredUnless(store, "store", storeMessageRetentionPolicy)
+  ignoredUnless(store, "store", storeMessageDbUrl)
+  ignoredUnless(store, "store", storeMessageDbVacuum)
+  ignoredUnless(store, "store", storeMaxNumDbConnections)
+  ignoredUnless(store, "store", storeSync)
+  ignoredUnless(storeSync, "store-sync", storeSyncInterval)
+  ignoredUnless(storeSync, "store-sync", storeSyncRange)
+  ignoredUnless(storeSync, "store-sync", storeSyncRelayJitter)
+  ignoredUnless(rest, "rest", restAddress)
+  ignoredUnless(rest, "rest", restPort)
+  ignoredUnless(rest, "rest", restRelayCacheCapacity)
+  ignoredUnless(rest, "rest", restMessagingCacheCapacity)
+  ignoredUnless(rest, "rest", restAdmin)
+  ignoredUnless(rest, "rest", restAllowOrigin)
+  ignoredUnless(metrics, "metrics-server", metricsServerAddress)
+  ignoredUnless(metrics, "metrics-server", metricsServerPort)
+  # Port 0 takes a free port, so there is no chosen port to ignore.
+  ignoredUnless(discv5 or n.discv5UdpPort == Port(0), "discv5-discovery", discv5UdpPort)
+  ignoredUnless(discv5, "discv5-discovery", discv5EnrAutoUpdate)
+  ignoredUnless(
+    webSocket or n.websocketPort == Port(0), "websocket-support", websocketPort
+  )
+  ignoredUnless(webSocket, "websocket-support", websocketSecureSupport)
+  ignoredUnless(webSocketSecure, "websocket-secure-support", websocketSecureKeyPath)
+  ignoredUnless(webSocketSecure, "websocket-secure-support", websocketSecureCertPath)
+  ignoredUnless(quic, "quic-support", quicPort)
+  ignoredUnless(mix, "mix", mixkey)
+  ignoredUnless(mix, "mix", mixnodes)
+  ignoredUnless(mix, "mix", mixAllowAllAddresses)
+  ignoredUnless(mix, "mix", mixKeyRotation)
+  ignoredUnless(kad, kadParent, kadBootstrapNodes)
+  ignoredUnless(kad, kadParent, kadRandomLookupIntervalSec)
+  ignoredUnless(kad, kadParent, kadServiceLookupIntervalSec)
+  ignoredUnless(rln, "rln-relay", rlnRelayCredPath)
+  ignoredUnless(rln, "rln-relay", rlnRelayCredPassword)
+  ignoredUnless(rln, "rln-relay", ethClientUrls)
+  ignoredUnless(rln, "rln-relay", rlnRelayEthContractAddress)
+  ignoredUnless(rln, "rln-relay", rlnRelayChainId)
+  ignoredUnless(rln, "rln-relay", rlnRelayUserMessageLimit)
+  ignoredUnless(rln, "rln-relay", rlnEpochSizeSec)
+  ignoredUnless(rln, "rln-relay", rlnRelayCredIndex)
   if mix and net.mix.keyRotation and n.mixnodes.len > 0:
     warnings.add(
       "mixnode is ignored: with mix key rotation, mix keys come from discovery only"

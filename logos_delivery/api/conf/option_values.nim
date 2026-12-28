@@ -53,6 +53,7 @@ type ConfResult*[T] = Result[T, string]
 type EthRpcUrl* = distinct string
 
 proc `$`*(url: EthRpcUrl): string {.borrow.}
+proc `==`*(a, b: EthRpcUrl): bool {.borrow.}
 
 ## Parsing
 
