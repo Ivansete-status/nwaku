@@ -378,55 +378,6 @@ hence would have reachability issues.""",
     name: "lightpushnode"
   .}: string = ""
 
-  ## REST HTTP config
-  rest* {.desc: "Enable Waku REST HTTP server", name: "rest".}: bool = false
-
-  restAddress* {.
-    desc: "Listening address of the REST HTTP server. (requires 'rest')",
-    name: "rest-address"
-  .}: IpAddress = IpAddress(family: IpAddressFamily.IPv4, address_v4: [127'u8, 0, 0, 1])
-
-  restPort* {.
-    desc: "Listening port of the REST HTTP server. (requires 'rest')", name: "rest-port"
-  .}: uint16 = 8645
-
-  restRelayCacheCapacity* {.
-    desc: "Capacity of the Relay REST API message cache. (requires 'rest')",
-    name: "rest-relay-cache-capacity"
-  .}: uint32 = 50
-
-  restMessagingCacheCapacity* {.
-    desc:
-      "Capacity of the messaging REST API received-messages cache. The newest messages are kept until polled. (requires 'rest')",
-    name: "rest-messaging-cache-capacity"
-  .}: uint32 = DefaultCliRestMessagingCacheCapacity
-
-  restAdmin* {.
-    desc: "Enable access to REST HTTP Admin API (requires 'rest')", name: "rest-admin"
-  .}: bool = false
-
-  restAllowOrigin* {.
-    desc:
-      "Allow cross-origin requests from the specified origin. " &
-      "Takes an array. Wildcards: * or ? allowed. " &
-      "Ex.: \"localhost:*\" or \"127.0.0.1:8080\" (requires 'rest')",
-    name: "rest-allow-origin"
-  .}: seq[string] = newSeq[string]()
-
-  ## Metrics config
-  metricsServer* {.desc: "Enable the metrics server", name: "metrics-server".}: bool =
-    false
-
-  metricsServerAddress* {.
-    desc: "Listening address of the metrics server. (requires 'metrics-server')",
-    name: "metrics-server-address"
-  .}: IpAddress = IpAddress(family: IpAddressFamily.IPv4, address_v4: [127'u8, 0, 0, 1])
-
-  metricsServerPort* {.
-    desc: "Listening HTTP port of the metrics server. (requires 'metrics-server')",
-    name: "metrics-server-port"
-  .}: uint16 = 8008
-
   ## DNS discovery config
   dnsDiscoveryUrl* {.
     desc:
@@ -660,27 +611,6 @@ func webSocketConf(self: NodeLibConf): Result[Opt[WebSocketConf], string] =
     Opt.some(WebSocketConf(port: self.websocketPort, secureConf: Opt.some(secureConf)))
   )
 
-func restServerConf(self: NodeLibConf): Result[Opt[RestServerConf], string] =
-  if not self.rest:
-    return ok(Opt.none(RestServerConf))
-  # A capacity of 0 drops every message, and relay cache eviction crashes on it.
-  if self.restRelayCacheCapacity == 0:
-    return err("restServer.relayCacheCapacity must be at least 1")
-  if self.restMessagingCacheCapacity == 0:
-    return err("restServer.messagingCacheCapacity must be at least 1")
-  return ok(
-    Opt.some(
-      RestServerConf(
-        allowOrigin: self.restAllowOrigin,
-        listenAddress: self.restAddress,
-        port: Port(self.restPort),
-        admin: self.restAdmin,
-        relayCacheCapacity: self.restRelayCacheCapacity,
-        messagingCacheCapacity: self.restMessagingCacheCapacity,
-      )
-    )
-  )
-
 proc init(T: typedesc[TransportConf], cli: NodeLibConf): Result[TransportConf, string] =
   var nat = NatStrategy(kind: NatNone)
   if cli.nat.strip() != "":
@@ -745,17 +675,6 @@ proc init(T: typedesc[NodeConf], cli: NodeLibConf): Result[NodeConf, string] =
         ethClientUrls: cli.ethClientUrls.mapIt(string(it)),
       ),
       storagePath: cli.localStoragePath,
-      rest: ?cli.restServerConf(),
-      metrics:
-        if cli.metricsServer:
-          Opt.some(
-            MetricsServerConf(
-              httpAddress: cli.metricsServerAddress,
-              httpPort: Port(cli.metricsServerPort),
-            )
-          )
-        else:
-          Opt.none(MetricsServerConf),
       log: LogConf(level: cli.logLevel, format: cli.logFormat, output: cli.logOutput),
     )
   )
@@ -928,8 +847,6 @@ func ignoredFlagWarnings*(n, defaults: NodeLibConf, k: KernelConf): seq[string] 
     (p, net, t) = (k.protocolsConf, k.networkConf, k.nodeConf.transport)
     store = p.store.enabled
     storeSync = store and p.store.sync.isSome()
-    rest = k.nodeConf.rest.isSome()
-    metrics = k.nodeConf.metrics.isSome()
     discv5 = net.discovery.discv5
     webSocket = t.websocket.isSome()
     webSocketSecure = webSocket and t.websocket.get().secureConf.isSome()
@@ -957,14 +874,6 @@ func ignoredFlagWarnings*(n, defaults: NodeLibConf, k: KernelConf): seq[string] 
   ignoredUnless(storeSync, "store-sync", storeSyncInterval)
   ignoredUnless(storeSync, "store-sync", storeSyncRange)
   ignoredUnless(storeSync, "store-sync", storeSyncRelayJitter)
-  ignoredUnless(rest, "rest", restAddress)
-  ignoredUnless(rest, "rest", restPort)
-  ignoredUnless(rest, "rest", restRelayCacheCapacity)
-  ignoredUnless(rest, "rest", restMessagingCacheCapacity)
-  ignoredUnless(rest, "rest", restAdmin)
-  ignoredUnless(rest, "rest", restAllowOrigin)
-  ignoredUnless(metrics, "metrics-server", metricsServerAddress)
-  ignoredUnless(metrics, "metrics-server", metricsServerPort)
   # Port 0 takes a free port, so there is no chosen port to ignore.
   ignoredUnless(discv5 or n.discv5UdpPort == Port(0), "discv5-discovery", discv5UdpPort)
   ignoredUnless(discv5, "discv5-discovery", discv5EnrAutoUpdate)
