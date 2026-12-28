@@ -30,7 +30,7 @@ jobs:
       with:
         filters: |
           config:
-          - 'logos_delivery/api/conf/node_lib_conf.nim'
+          - 'library/node_lib_conf.nim'
           - 'logos_delivery/api/conf/option_values.nim'
           - 'apps/logos_delivery_node/node_cli_conf.nim'
           - 'apps/logos_delivery_node/node_app_conf.nim'

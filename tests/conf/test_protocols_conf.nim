@@ -5,7 +5,7 @@
 import results, testutils/unittests
 import
   apps/logos_delivery_node/node_app_conf,
-  logos_delivery/api/conf/node_lib_conf,
+  library/node_lib_conf,
   logos_delivery/conf/kernel_conf
 
 func services(p: ProtocolsConf): (bool, bool, bool, bool, bool) =
