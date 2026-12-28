@@ -630,9 +630,9 @@ func init*(T: type NodeLibConf, mode: LogosDeliveryMode): NodeLibConf =
   let flags = protocolFlags(mode)
   return NodeLibConf(
     mode: Opt.some(mode),
-    relay: flags.relay.get(false),
-    filter: flags.filter.get(false),
-    lightpush: flags.lightpush.get(false),
+    relay: flags.relay,
+    filter: flags.filter,
+    lightpush: flags.lightpush,
   )
 
 func defaultKernelOnlyLibConf*(): NodeLibConf =

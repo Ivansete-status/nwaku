@@ -27,7 +27,7 @@ suite "ProtocolsConf - named sets":
 
   test "a store node syncs its store, with the CLI's defaults":
     var cli = defaultKernelConf().expect("the default flags")
-    cli.store = Opt.some(true)
+    cli.store = true
     cli.storeSync = true
     let mapped = KernelConf.init(cli).expect("the mapped config").protocolsConf
     check:
