@@ -807,9 +807,9 @@ suite "NodeAppConf - CLI frontend translation (resolveCliConf)":
 
   test "--messaging-api: an Edge node sets its protocol flags off":
     var conf = cliConf(messagingApi = true)
-    conf.kernel.relay = Opt.some(false)
-    conf.kernel.filter = Opt.some(false)
-    conf.kernel.lightpush = Opt.some(false)
+    conf.kernel.relay = false
+    conf.kernel.filter = false
+    conf.kernel.lightpush = false
     let plan = resolveCliConf(conf).expect("translate")
     check:
       not plan.kernelConf.protocolsConf.relay
