@@ -1,4 +1,4 @@
-import std/[json, strutils, tables]
+import std/[json, macros, strutils]
 import logos_delivery/waku/factory/waku_state_info
 import ../config_option_meta, ../node_lib_conf
 
@@ -31,18 +31,12 @@ proc logosdelivery_get_available_configs(
     self: LogosDelivery
 ): Future[Result[string, string]] {.ffi.} =
   ## Returns information about the accepted config items.
-  let optionMetas: seq[ConfigOptionMeta] = extractConfigOptionMeta(NodeLibConf)
-  var defaults: Table[string, string]
-  for name, value in fieldPairs(NodeLibConf()):
-    defaults[name] = $value
   var configOptionDetails = newJArray()
-
-  for meta in optionMetas:
+  for name, value in fieldPairs(NodeLibConf()):
     configOptionDetails.add(
       %*{
-        meta.fieldName:
-          meta.typeName & "(" & defaults.getOrDefault(meta.fieldName) & ")",
-        "desc": meta.desc,
+        name: $typeof(value) & "(" & $value & ")",
+        "desc": value.getCustomPragmaVal(config_option_meta.desc),
       }
     )
 
