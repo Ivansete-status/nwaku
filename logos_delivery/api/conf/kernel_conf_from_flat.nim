@@ -1,14 +1,13 @@
-## The `NodeCliConf` of the CLI, of the library JSON and of the Nim API to a
-## `KernelConf`. The network preset and the kernel's default protocol flags are
-## expanded here: a set flag wins, and the preset's lists follow the node's own.
-## `LogosDeliveryConf.init` expands the mode before this.
+## The `NodeCliConf` of the CLI to a `KernelConf`. The network preset and the
+## kernel's default protocol flags are expanded here: a set flag wins, and the
+## preset's lists follow the node's own.
 
 {.push raises: [].}
 
 import std/[sequtils, strutils], results, chronicles, stint
 import
   logos_delivery/waku/common/utils/parse_size_units,
-  logos_delivery/api/conf/flat_kernel_conf,
+  logos_delivery/api/conf/[flat_kernel_conf, logos_delivery_conf],
   logos_delivery/conf/kernel_conf,
   logos_delivery/conf/network/network_conf
 
@@ -342,5 +341,22 @@ proc init*(T: typedesc[KernelConf], cli: NodeCliConf): Result[KernelConf, string
     return err("invalid kernel config: " & error)
   logConfigWarnings(expanded, k)
   return ok(k)
+
+proc init*(
+    T: type LogosDeliveryConf, cli: NodeCliConf
+): Result[LogosDeliveryConf, string] =
+  ## A kernel-only node, from `cli` as-is.
+  let kernel = KernelConf.init(cli).valueOr:
+    return err("invalid kernel-only config: " & error)
+  return ok(LogosDeliveryConf(kernelConf: kernel))
+
+proc init*(
+    T: type LogosDeliveryConf, cli: NodeCliConf, messagingConf: MessagingConf
+): Result[LogosDeliveryConf, string] =
+  ## A node with the Messaging API, from `cli` as-is: no mode is applied.
+  let kernel = KernelConf.init(cli).valueOr:
+    return err("invalid kernel config of a messaging node: " & error)
+  return
+    ok(LogosDeliveryConf(kernelConf: kernel, messagingConf: Opt.some(messagingConf)))
 
 {.pop.}
