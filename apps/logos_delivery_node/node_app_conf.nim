@@ -11,13 +11,15 @@ import
   libp2p/crypto/crypto
 
 import
-  logos_delivery/api/conf/flat_kernel_conf,
+  logos_delivery/api/conf/[flat_kernel_conf, kernel_conf_from_flat, logos_delivery_conf],
   logos_delivery/waku/common/logging,
   logos_delivery/waku/waku_mix
 
 import ./envvar as confEnvvarDefs, ./envvar_net as confEnvvarNet
 
-export confTomlDefs, confTomlNet, confEnvvarDefs, confEnvvarNet, flat_kernel_conf
+export
+  confTomlDefs, confTomlNet, confEnvvarDefs, confEnvvarNet, flat_kernel_conf,
+  kernel_conf_from_flat, logos_delivery_conf
 
 # Git version in git describe format (defined at compile time)
 const git_version* {.strdefine.} = "n/a"
